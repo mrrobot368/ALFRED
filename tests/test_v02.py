@@ -76,6 +76,77 @@ class SettingsTests(Base):
         self.sent()
 
 
+class LegacySettingsMigrationTests(unittest.TestCase):
+    def test_upgrade_from_settings_persona_branch(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "legacy.sqlite3"
+            # The exact table shapes used by the settings/persona PR (#1).
+            with sqlite3.connect(path) as legacy:
+                legacy.executescript("""
+                    CREATE TABLE memory (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                    CREATE TABLE tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL,
+                        done INTEGER NOT NULL DEFAULT 0 CHECK (done IN (0, 1)));
+                    CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                    INSERT INTO memory VALUES ('project', 'ALFRED');
+                    INSERT INTO tasks(title, done) VALUES ('Keep completed task', 1);
+                    INSERT INTO tasks(title, done) VALUES ('Keep pending task', 0);
+                    INSERT INTO settings VALUES ('name', 'Jarvis');
+                    INSERT INTO settings VALUES ('persona', 'friendly');
+                    INSERT INTO settings VALUES ('title', 'Mr Robot');
+                """)
+            legacy.close()
+
+            store = Store(path)
+            try:
+                assistant = Alfred(store)
+                self.assertEqual(assistant.greeting(), "Hello Mr Robot, how can I help you?")
+                self.assertEqual(assistant.settings.get("tone"), "friendly")
+                self.assertEqual(store.setting("name"), "Jarvis")
+                self.assertEqual(store.setting("persona"), "friendly")
+                self.assertEqual(store.recall("project"), "ALFRED")
+                self.assertEqual([(r["id"], r["title"], r["done"]) for r in store.tasks()],
+                                 [(2, "Keep pending task", 0), (1, "Keep completed task", 1)])
+                self.assertEqual(store.shared_memories(), [])
+                self.assertEqual(assistant.handle("/settings tone detailed").text, "tone: detailed")
+                self.assertEqual(assistant.handle("/task add New task").text, "Task #3 added.")
+            finally:
+                store.close()
+
+            # A second open does not reapply the old persona or lose new settings.
+            store = Store(path)
+            try:
+                self.assertEqual(Alfred(store).settings.get("tone"), "detailed")
+                self.assertEqual(store.setting("title"), "Mr Robot")
+                self.assertEqual(store.recall("project"), "ALFRED")
+                self.assertEqual(len(store.tasks()), 3)
+                self.assertEqual({row["name"] for row in store.db.execute("PRAGMA table_info(settings)")},
+                                 {"name", "value"})
+            finally:
+                store.close()
+
+    def test_legacy_personas_map_without_overwriting_explicit_tone(self):
+        for persona, expected, explicit in [
+            ("butler", "formal", None),
+            ("brief", "concise", None),
+            ("friendly", "detailed", "detailed"),
+            ("unknown", "concise", None),
+        ]:
+            with self.subTest(persona=persona, explicit=explicit), TemporaryDirectory() as directory:
+                path = Path(directory) / "legacy.sqlite3"
+                with sqlite3.connect(path) as legacy:
+                    legacy.execute("CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+                    legacy.execute("INSERT INTO settings VALUES ('persona', ?)", (persona,))
+                    if explicit is not None:
+                        legacy.execute("INSERT INTO settings VALUES ('tone', ?)", (explicit,))
+                legacy.close()
+                store = Store(path)
+                try:
+                    self.assertEqual(Alfred(store).settings.get("tone"), expected)
+                    self.assertEqual(store.setting("persona"), persona)
+                finally:
+                    store.close()
+
+
 class MemoryPermissionTests(Base):
     def setUp(self):
         super().setUp()
