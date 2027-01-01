@@ -88,7 +88,7 @@ class ModelTests(unittest.TestCase):
     def test_request_contract(self, opener):
         response = opener.return_value.open.return_value.__enter__.return_value
         response.read.return_value = json.dumps({"choices": [{"message": {"content": "answer"}}]}).encode()
-        model = ChatModel("https://example.com/v1/chat/completions", "test", "fake-secret")
+        model = ChatModel("https://example.com/v1/chat/completions", "test", "fake-secret", allow_remote=True)
         history = [{"role": "user", "content": "a"}, {"role": "assistant", "content": "b"}]
         self.assertEqual(model.ask("question", system="rules", history=history), "answer")
         request = opener.return_value.open.call_args.args[0]
@@ -103,7 +103,7 @@ class ModelTests(unittest.TestCase):
     def test_network_failure(self, opener):
         opener.return_value.open.side_effect = URLError("private provider details")
         with self.assertRaisesRegex(ModelError, "Model request failed"):
-            ChatModel("https://example.com/v1/chat/completions", "test").ask("question", system="rules")
+            ChatModel("https://example.com/v1/chat/completions", "test", allow_remote=True).ask("question", system="rules")
 
 
 class CliTests(unittest.TestCase):
