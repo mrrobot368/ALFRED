@@ -42,15 +42,15 @@ def main(argv=None) -> int:
             print(safe_terminal(reply.text), file=sys.stderr if reply.error else sys.stdout)
             return 2 if reply.error else 0
         print(f"ALFRED v{__version__} | {'AI enabled for /ask' if model else 'Offline'}")
-        print("Hello sir, how can I help you? Type /help.")
+        print(f"{assistant.settings.greeting()} Type /help.")
         while True:
             try:
                 text = input("You > ")
             except (EOFError, KeyboardInterrupt):
-                print("\nGoodbye, sir.")
+                print("\n" + assistant.settings.farewell())
                 return 0
             reply = assistant.handle(text)
-            print("ALFRED > " + safe_terminal(reply.text))
+            print(f"{assistant.settings.get('name')} > " + safe_terminal(reply.text))
             if reply.exit:
                 return 0
     except (OSError, sqlite3.Error):

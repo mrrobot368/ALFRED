@@ -27,6 +27,9 @@ class Store:
                 title TEXT NOT NULL,
                 done INTEGER NOT NULL DEFAULT 0 CHECK (done IN (0, 1))
             );
+            CREATE TABLE IF NOT EXISTS settings (
+                key TEXT PRIMARY KEY, value TEXT NOT NULL
+            );
         """)
 
     def close(self):
@@ -49,6 +52,21 @@ class Store:
     def forget(self, key: str) -> bool:
         with self.db:
             return self.db.execute("DELETE FROM memory WHERE key=?", (key,)).rowcount > 0
+
+    def setting(self, key: str):
+        row = self.db.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+        return row["value"] if row else None
+
+    def save_setting(self, key: str, value: str):
+        with self.db:
+            self.db.execute(
+                "INSERT INTO settings VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                (key, value),
+            )
+
+    def delete_setting(self, key: str):
+        with self.db:
+            self.db.execute("DELETE FROM settings WHERE key=?", (key,))
 
     def add_task(self, title: str) -> int:
         with self.db:

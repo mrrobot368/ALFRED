@@ -14,7 +14,7 @@ class ModelError(Exception):
 
 
 class Model(Protocol):
-    def ask(self, prompt: str) -> str: ...
+    def ask(self, prompt: str, style: str = "") -> str: ...
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -48,7 +48,7 @@ class ChatModel:
             api_key=os.environ.get("ALFRED_API_KEY", ""),
         )
 
-    def ask(self, prompt: str) -> str:
+    def ask(self, prompt: str, style: str = "") -> str:
         body = json.dumps({
             "model": self.model,
             "messages": [
@@ -56,6 +56,7 @@ class ChatModel:
                     "You are ALFRED, a concise, helpful personal assistant. "
                     "You can provide text advice and planning only. "
                     "Never claim to have executed an action or accessed private data."
+                    + (f" {style}" if style else "")
                 )},
                 {"role": "user", "content": prompt},
             ],

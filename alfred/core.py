@@ -5,6 +5,7 @@ from datetime import datetime
 import re
 
 from .models import Model, ModelError
+from .settings import DEFAULTS, SettingError, Settings
 from .storage import Store
 
 HELP = """Commands:
@@ -16,6 +17,9 @@ HELP = """Commands:
   /task add TITLE          Add a task
   /task list               List tasks
   /task done ID            Mark a task complete
+  /settings               Show settings
+  /set KEY VALUE          Change name, persona or title
+  /reset KEY              Restore a setting's default
   /time                   Show local date and time
   /ask QUESTION            Ask an explicitly enabled AI model
   /exit                   End the session"""
@@ -34,6 +38,7 @@ class Alfred:
     def __init__(self, store: Store, model: Model | None = None):
         self.store = store
         self.model = model
+        self.settings = Settings(store)
 
     @staticmethod
     def invalid(message):
@@ -45,18 +50,19 @@ class Alfred:
             return self.invalid("Input is too long (maximum 8,000 characters).")
         if not text:
             return Reply("At your service. Type /help for commands.")
-        if text.casefold() in {"hi", "hello", "hey alfred", "hey buddy wake"}:
-            return Reply("Hello sir, how can I help you?")
+        wake = f"hey {self.settings.get('name')}".casefold()
+        if text.casefold() in {"hi", "hello", "hey alfred", "hey buddy wake", wake}:
+            return Reply(self.settings.greeting())
         cmd, _, arg = text.partition(" ")
         cmd, arg = cmd.lower(), arg.strip()
         if not cmd.startswith("/"):
             return Reply("I am in command mode. Type /help, or use /ask with a configured AI model.")
-        if cmd in {"/help", "/exit", "/time", "/memory"} and arg:
+        if cmd in {"/help", "/exit", "/time", "/memory", "/settings"} and arg:
             return self.invalid(f"Usage: {cmd}")
         if cmd == "/help":
             return Reply(HELP)
         if cmd == "/exit":
-            return Reply("Goodbye, sir.", exit=True)
+            return Reply(self.settings.farewell(), exit=True)
         if cmd == "/time":
             return Reply(datetime.now().astimezone().isoformat(timespec="seconds"))
         if cmd == "/remember":
@@ -76,6 +82,20 @@ class Alfred:
         if cmd == "/memory":
             rows = self.store.memories()
             return Reply("\n".join(f"{r['key']}: {r['value']}" for r in rows) or "No saved memories.")
+        if cmd == "/settings":
+            return Reply("\n".join(f"{key}: {self.settings.get(key)}" for key in DEFAULTS))
+        if cmd in {"/set", "/reset"}:
+            key, _, value = arg.partition(" ")
+            key, value = key.lower(), value.strip()
+            try:
+                if cmd == "/set" and key and value:
+                    return Reply(f"{key} set to: {self.settings.set(key, value)}")
+                if cmd == "/reset" and key and not value:
+                    self.settings.reset(key)
+                    return Reply(f"{key} reset to: {self.settings.get(key)}")
+            except SettingError as exc:
+                return self.invalid(str(exc))
+            return self.invalid("Usage: /set KEY VALUE | /reset KEY")
         if cmd == "/task":
             action, _, value = arg.partition(" ")
             value = value.strip()
@@ -96,7 +116,8 @@ class Alfred:
             if self.model is None:
                 return self.invalid("AI model disabled. See README for opt-in configuration.")
             try:
-                return Reply(self.model.ask(arg))
+                style = self.settings.persona.style
+                return Reply(self.model.ask(arg, style) if style else self.model.ask(arg))
             except ModelError as exc:
                 return self.invalid(str(exc))
         return self.invalid("Unknown command. Type /help.")

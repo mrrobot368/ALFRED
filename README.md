@@ -14,6 +14,7 @@ This version is a working text-based assistant, not a fully autonomous AI. It su
 - Explicit, persistent memory stored locally in SQLite.
 - Task creation, listing and completion.
 - Local time and a personal greeting.
+- Settings for the assistant's name, persona and how it addresses you.
 - Optional AI-generated answers and plans, with no model-controlled tools.
 - Automated unit tests and a GitHub Actions workflow.
 
@@ -56,9 +57,22 @@ ALFRED > #1 [ ] Design the next module
 | `/task add TITLE` | Add a task |
 | `/task list` | List tasks |
 | `/task done ID` | Complete a task |
+| `/settings` | Show settings |
+| `/set KEY VALUE` | Change a setting |
+| `/reset KEY` | Restore a setting's default |
 | `/time` | Show local date and time |
 | `/ask QUESTION` | Ask an explicitly enabled model |
 | `/exit` | End the session |
+
+### Settings
+
+| Setting | Values | Default |
+| --- | --- | --- |
+| `name` | Up to 32 letters or digits | `ALFRED` |
+| `persona` | `butler`, `friendly`, `brief` | `butler` |
+| `title` | What it calls you, or `none` | `sir` |
+
+For example, `/set persona friendly`. Settings are stored in the local database. With the optional AI model, a persona other than `butler` adds one fixed tone instruction to `/ask` requests. Your `name` and `title` settings are never sent.
 
 Use a one-shot command from a script:
 
@@ -96,7 +110,8 @@ alfred/
   __main__.py    Module entry point
   cli.py         Text interface
   core.py        Command routing and policy
-  storage.py     SQLite memory and tasks
+  settings.py    Validated settings and personas
+  storage.py     SQLite memory, tasks and settings
   models.py      Optional text-only model adapter
 tests/           Automated unit tests
 docs/            Architecture and roadmap

@@ -11,7 +11,7 @@
 ## v0.2 — Reasoning and user context (planned)
 
 - [ ] Validate real model integrations, including a local model
-- [ ] Configurable persona and settings
+- [x] Configurable persona and settings
 - [ ] User-controlled conversation context and memory permissions
 - [ ] Structured planning, with testable model responses
 
