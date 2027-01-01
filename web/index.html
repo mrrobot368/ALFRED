@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>ALFRED butler</title>
-<meta name="claude:search" content="A personal AI butler chat app. Talk to it in normal words for training advice, recipes, email drafts, plans, weather and news. It proposes memories and plans, and saves them only after a Yes tap. Burgundy and white, with a drawn dinner-jacket front. Also called an AI assistant or digital butler.">
+<meta name="claude:search" content="A personal AI butler chat app. Talk to it in normal words for training advice, recipes, email drafts, plans, weather and news. It proposes memories and plans, and saves them only after a Yes tap. It can read its answers aloud, and answers to "Hey Alfred" while open in a browser that allows the microphone. Burgundy and white, with a drawn dinner-jacket front. Also called an AI assistant or digital butler.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:wght@600&family=Figtree:wght@400;600&display=swap">
 <style>
@@ -10,11 +10,11 @@
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
-button,input,textarea{font:inherit;color:inherit}
+button,input,textarea,select{font:inherit;color:inherit}
 button{min-height:44px;border:1px solid var(--line);background:none;border-radius:8px;padding:0 14px;cursor:pointer}
 button.main{background:var(--act);color:var(--onact);border-color:var(--act);font-weight:600}
 button:disabled{opacity:.5}:focus-visible{outline:3px solid var(--act);outline-offset:2px}
-input,textarea{width:100%;min-height:44px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+input,textarea,select{width:100%;min-height:44px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
 h2{font:600 30px/1.1 "Bodoni Moda",Georgia,serif;margin:0 0 6px}p{margin:0 0 10px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style></head><body>
@@ -22,13 +22,13 @@ h2{font:600 30px/1.1 "Bodoni Moda",Georgia,serif;margin:0 0 6px}p{margin:0 0 10p
 .top{background:var(--wine);color:#fff;padding:6px 16px 0;flex:none}
 .top claude-header{display:flex;align-items:center;min-height:36px;--claude-color:#fff;--claude-background:transparent}
 .top h1{font:600 24px/1 "Bodoni Moda",Georgia,serif;margin:0;flex:1}
-nav{display:flex;gap:4px}nav button{border:0;border-bottom:3px solid transparent;border-radius:0;padding:0 12px;color:#fff}
+nav{display:flex;gap:4px}nav button{border:0;border-bottom:3px solid transparent;border-radius:0;padding:0 8px;color:#fff;white-space:nowrap}#voice{margin-left:auto}
 nav button[aria-selected=true]{border-color:#fff;font-weight:600}nav :focus-visible{outline-color:#fff;outline-offset:-4px}
 #note{background:var(--panel);padding:8px 16px;font-size:14px;flex:none}
 main{flex:1;overflow-y:auto}.in{max-width:760px;margin:auto;padding:18px 16px}
 </style>
 <header class="top"><claude-header><h1>ALFRED</h1></claude-header>
-<nav role="tablist"><button role="tab" id="t-talk" aria-selected="true">Talk</button><button role="tab" id="t-plans" aria-selected="false">Plans</button><button role="tab" id="t-memory" aria-selected="false">Memory</button></nav></header>
+<nav role="tablist"><button role="tab" id="t-talk" aria-selected="true">Talk</button><button role="tab" id="t-plans" aria-selected="false">Plans</button><button role="tab" id="t-memory" aria-selected="false">Memory</button><button type="button" id="voice" aria-pressed="false" hidden>Voice off</button></nav></header>
 <div id="note" role="status">Opening your saved things…</div>
 <main id="main">
 <style>
@@ -36,7 +36,7 @@ main{flex:1;overflow-y:auto}.in{max-width:760px;margin:auto;padding:18px 16px}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .m{margin:0 0 16px;overflow-wrap:anywhere}.m.me{margin-left:15%;background:var(--panel);border-radius:12px;padding:10px 14px;white-space:pre-wrap}
 .m ul,.m ol{margin:0 0 10px;padding-left:22px}.src{font-size:14px}.src a{color:var(--act);display:block}
-.m .copy{font-size:14px;min-height:44px;padding:0 10px;border:0;color:var(--soft);margin-left:-10px}
+.m .copy+.copy{margin-left:0}.m .copy{font-size:14px;min-height:44px;padding:0 10px;border:0;color:var(--soft);margin-left:-10px}
 .ask{border:2px solid var(--act);border-radius:12px;padding:12px 14px;margin:8px 0}.ask b{display:block}.ask .row{display:flex;gap:8px;margin-top:10px}.ask .row button{flex:1}
 .ask.done{border:1px solid var(--line);color:var(--soft)}
 </style>
@@ -61,15 +61,15 @@ main{flex:1;overflow-y:auto}.in{max-width:760px;margin:auto;padding:18px 16px}
 </style>
 <section id="v-plans" class="in" hidden><h2>Plans and tasks</h2><p>Only things you approved or added are here.</p>
 <form class="add" id="f-plan"><input id="newplan" aria-label="New task" placeholder="Add a task" maxlength="120"><button class="main">Add</button></form><div id="plans"></div></section>
-<section id="v-memory" class="in" hidden><h2>What ALFRED knows</h2><p>He uses this when you talk. Interests are also used when he searches for news. Don't save passwords.</p>
+<section id="v-memory" class="in" hidden><h2>What ALFRED knows</h2><p>He uses this when you talk. Interests are also used when he searches for news, and your home town for weather. Don't save passwords.</p>
 <form id="f-mem"><div class="add" style="margin-bottom:0"><input id="newmem" aria-label="New memory" placeholder="Add something about you" maxlength="300"><button class="main">Add</button></div><label class="tick"><input type="checkbox" id="newint">This is a news interest</label></form>
-<div id="mems"></div><p style="margin-top:24px"><button id="clear">Clear chat</button></p></section>
+<div id="mems"></div><div id="voicebox" hidden><h2 style="margin-top:28px">ALFRED's voice</h2><p id="voicehelp"></p><div class="add"><select id="pick" aria-label="Voice"></select><button type="button" id="try">Test</button></div></div><p style="margin-top:24px"><button id="clear">Clear chat</button></p></section>
 </main>
 <style>
 #bar{flex:none;border-top:1px solid var(--line);padding:10px 16px max(10px,env(safe-area-inset-bottom))}#bar form{max-width:728px;margin:auto;display:flex;gap:8px;align-items:flex-end}
-#msg{resize:none;max-height:130px;line-height:1.4}#web[aria-pressed=true]{background:var(--act);color:var(--onact)}#bar button{flex:none}
+#msg{resize:none;max-height:130px;line-height:1.4}#web[aria-pressed=true],#mic[aria-pressed=true]{background:var(--act);color:var(--onact)}#bar button{flex:none}#hands{display:block;width:100%;max-width:728px;margin:0 auto 8px}#hands[aria-pressed=true]{border:2px solid var(--act);font-weight:600}
 </style>
-<footer id="bar"><form id="f-msg"><button type="button" id="web" aria-pressed="false" title="Search the web for this question" hidden>Web</button><textarea id="msg" rows="1" aria-label="Message to ALFRED" placeholder="Ask ALFRED" maxlength="6000"></textarea><button class="main" id="send" disabled>Send</button></form></footer>
+<footer id="bar"><button type="button" id="hands" aria-pressed="false">Turn on “Hey Alfred”</button><form id="f-msg"><button type="button" id="web" aria-pressed="false" title="Search the web for this question" hidden>Web</button><button type="button" id="mic" aria-pressed="false" hidden>Speak</button><textarea id="msg" rows="1" aria-label="Message to ALFRED" placeholder="Ask ALFRED" maxlength="6000"></textarea><button class="main" id="send" disabled>Send</button></form></footer>
 <script src="logic.js"></script>
 <script>
 {
@@ -125,6 +125,7 @@ function bubble(m){
   if(m.sources?.length){const s=el("div","src");s.append(el("b","","Sources"));m.sources.forEach(x=>{const a=el("a","",x.title||x.url);a.href=x.url;a.rel="noopener";a.target="_blank";s.append(a)});b.append(s)}
   (m.proposals||[]).forEach((p,i)=>b.append(card(m,p,i)));
   const c=btn("Copy",async()=>{try{await navigator.clipboard.writeText(m.text);c.textContent="Copied"}catch{c.textContent="Copy failed"}},"copy");b.append(c);
+  if(canSay()){const v=btn(saying===m.id?"Stop voice":"Listen",()=>saying===m.id?hush():say(m),"copy");v.dataset.say=m.id;b.append(v)}
   return b;
 }
 const draws={
@@ -141,33 +142,164 @@ const draws={
     if(!S.memory.length)$("mems").append(el("p","","Nothing yet. Tell ALFRED about your goals, training and interests."))}
 };
 const draw=k=>draws[k](),end=()=>{$("main").scrollTop=$("main").scrollHeight};
-function tab(n){for(const k of["talk","plans","memory"]){$("v-"+k).hidden=k!==n;$("t-"+k).setAttribute("aria-selected",k===n)}$("bar").hidden=n!=="talk";if(n==="talk"&&S.chat.length)end();else $("main").scrollTop=0}
+function tab(n){for(const k of["talk","plans","memory"]){$("v-"+k).hidden=k!==n;$("t-"+k).setAttribute("aria-selected",k===n)}$("f-msg").hidden=n!=="talk";if(n==="talk"&&S.chat.length)end();else $("main").scrollTop=0}
 for(const k of["talk","plans","memory"])$("t-"+k).onclick=()=>tab(k);
 
 const setWeb=v=>{web=v&&canWeb;$("web").setAttribute("aria-pressed",web)};$("web").onclick=()=>setWeb(!web);
+// Voice. ALFRED reads new answers aloud while Voice is on; Listen replays any answer.
+// Claude's natural voices come first; British voices on the viewer's device are the fallback and a choice.
+let hands=false,tts=null,voice=true,saying=null,gb=[],chosen="";
+try{voice=localStorage.getItem("alfred-voice")!=="off";chosen=localStorage.getItem("alfred-voice-pick")||""}catch{}
+const synth=window.speechSynthesis||null,canSay=()=>!!(tts||gb.length);
+const CLAUDE=["rounded","buttery","airy","glassy"];
+const current=()=>gb.some(v=>"device:"+v.voiceURI===chosen)||(tts&&CLAUDE.includes(chosen.slice(7))&&chosen.startsWith("claude:"))?chosen:tts||!gb.length?"claude:rounded":"device:"+gb[0].voiceURI;
+function loadVoices(){
+  let all=[];try{all=synth?.getVoices()||[]}catch{}
+  const had=canSay();gb=ALFRED.britishVoices(all);showVoice();if(canSay()!==had&&!busy)draw("chat");
+}
+function deviceSay(lines,v){
+  return new Promise((ok,no)=>{
+    synth.cancel();let left=0,begun=false;
+    const parts=lines.flatMap(l=>l.match(/[^.!?]+[.!?]*\s*/g)||[l]).filter(x=>x.trim());left=parts.length;
+    const t=setTimeout(()=>{if(!begun){synth.cancel();no({code:"device_silent"})}},4000);
+    window.alfredParts=parts.map(x=>{const u=new SpeechSynthesisUtterance(x);u.voice=v;u.lang="en-GB";u.rate=.95;
+      u.onstart=()=>{begun=true;clearTimeout(t)};u.onend=()=>{if(!--left){clearTimeout(t);ok()}};
+      u.onerror=e=>{clearTimeout(t);no({code:/cancel|interrupt/.test(e.error)?"stopped":"device_silent"})};synth.speak(u);return u});
+  });
+}
+async function speakWith(lines,id){
+  const c=current(),v=gb.find(x=>"device:"+x.voiceURI===c);
+  if(v){try{return await deviceSay(lines,v)}catch(e){if(e.code!=="device_silent"||!tts||saying!==id)throw e;note("Your device's British voice did not start, so I used another voice.")}}
+  try{return await tts.speak(lines.map(text=>({text,voice:c.startsWith("claude:")?c.slice(7):"rounded"})))}
+  catch(e){if(v||!gb.length||saying!==id||/stop|replac|abort|cancel/.test(e?.code||""))throw e;note("The natural voice did not start, so I used your device's voice.");return deviceSay(lines,gb[0])}
+}
+const mark=id=>{saying=id;document.querySelectorAll("[data-say]").forEach(b=>b.textContent=b.dataset.say===id?"Stop voice":"Listen")};
+const hush=()=>{mark(null);try{Promise.resolve(tts?.stop()).catch(()=>{})}catch{}try{synth?.cancel()}catch{}};
+const showVoice=()=>{$("voice").hidden=$("voicebox").hidden=!canSay();
+  const add=(v,t)=>{const o=el("option","",t);o.value=v;return o};
+  $("pick").replaceChildren(...(tts?CLAUDE.map(n=>add("claude:"+n,"Natural: "+n)):[]),...gb.map(v=>add("device:"+v.voiceURI,"Device: "+v.name+(ALFRED.isMaleBritish(v)?" (British, male)":" (British)"))));$("pick").value=current();
+  $("voicehelp").textContent=tts?"Natural voices sound most human. Device voices are British but can sound robotic. You can also say “Alfred, change your voice”.":"Only your device's own voices are available here. They can sound robotic.";$("voice").textContent=voice?"Voice on":"Voice off";$("voice").setAttribute("aria-pressed",voice)};
+const VOICE_WHY={rate_limited:"The voice needs a short rest. The answer is on screen.",busy:"Finish speaking first, then tap Listen."};
+async function say(m){
+  const lines=ALFRED.speakable(m.text,m.proposals,hands);if(!canSay()||!lines.length)return;
+  mark(m.id);
+  try{await speakWith(lines,m.id)}
+  catch(e){if(e?.code==="not_granted"){tts=null;showVoice();draw("chat");note("Voice is turned off for this page.")}else if(saying===m.id&&!/stop|replac|abort|cancel/.test(e?.code||""))note(VOICE_WHY[e?.code]||"The voice did not start. Tap Listen to hear the answer.")}
+  if(saying===m.id)mark(null);
+}
+$("voice").onclick=()=>{voice=!voice;if(!voice)hush();try{localStorage.setItem("alfred-voice",voice?"on":"off")}catch{}showVoice()};
+$("pick").onchange=()=>{chosen=$("pick").value;try{localStorage.setItem("alfred-voice-pick",chosen)}catch{}};
+$("try").onclick=()=>{note();say({id:"test",text:"Good evening, sir. Alfred, at your service."})};
+// Spoken questions, only where the viewer's browser offers dictation. A short silence sends.
+let ears=null,hearing=false,quiet=0,heard="";
+const showMic=()=>{$("mic").textContent=hearing?"Done":"Speak";$("mic").setAttribute("aria-pressed",hearing)};
+async function heardAll(){clearTimeout(quiet);if(!hearing)return;try{await ears.stop()}catch{}hearing=false;showMic();const q=$("msg").value.trim();if(q&&heard&&!busy)ask(q)}
+$("mic").onclick=()=>{
+  if(hearing)return heardAll();if(busy||!ears)return;if(hands)handsOff();
+  hush();heard="";hearing=true;showMic();note();
+  ears.start().catch(e=>{hearing=false;showMic();if(e?.code==="not_granted"){$("mic").hidden=true;note("The microphone is not allowed here. You can still type.")}else if(e?.code!=="dismissed")note("The microphone did not start. Try again.")});
+};
+function listen(d){
+  ears=d;$("mic").hidden=false;
+  d.onPartial(({text})=>{clearTimeout(quiet);if(hearing){$("msg").value=(heard+" "+text).trim();grow()}});
+  d.onFinal(({text})=>{if(!hearing)return;heard=(heard+" "+text).trim();$("msg").value=heard;grow();clearTimeout(quiet);quiet=setTimeout(heardAll,1800)});
+  d.onState(({state})=>{if(state==="idle"&&hearing){clearTimeout(quiet);hearing=false;showMic()}});
+}
+// "Hey Alfred": listens only while this page is open and the button is on. Pauses while he thinks or speaks.
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+let rec=null,openUntil=0,fails=0,began=0,pulse=0;
+const NO_MIC="ALFRED can't listen here. The Claude app blocks the microphone for this page. Open ALFRED's link in Chrome or Safari, sign in, and allow the microphone.";
+function showHands(){
+  const b=$("hands");b.setAttribute("aria-pressed",hands);
+  b.textContent=!hands?"Turn on “Hey Alfred”":busy?"Thinking… Tap to stop listening":saying?"Speaking… Tap to stop listening":Date.now()<openUntil?"I'm listening, sir. Tap to stop":"Say “Hey Alfred”. Tap to stop listening";
+}
+function handsOff(t){hands=false;clearInterval(pulse);const r=rec;rec=null;try{r?.abort()}catch{}showHands();if(t)note(t)}
+const tell=t=>voice&&canSay()?say({id:"tell",text:t}):note(t);
+const waiting=()=>{const m=S.chat[S.chat.length-1],i=(m?.proposals||[]).findIndex(p=>p.state==="waiting");return i<0?null:{m,i}};
+// Spoken commands. A spoken yes counts only for the one question ALFRED has just asked.
+function obey(q){
+  const w=waiting(),c=ALFRED.command(q,!!w);if(!c)return false;
+  const open=S.plans.filter(p=>!p.done);
+  if(c.do==="yes"||c.do==="no")decide(w.m,w.i,c.do==="yes").then(()=>{const n=waiting();tell((c.do==="yes"?"Done, sir.":"Very well, I won't save it.")+(n?" "+ALFRED.question(n.m.proposals[n.i]):""))});
+  else if(c.do==="stop"){handsOff();tell("Very good, sir.")}
+  else if(c.do==="voice"){const all=[...$("pick").options].map(o=>o.value);chosen=all[(all.indexOf(current())+1)%all.length];try{localStorage.setItem("alfred-voice-pick",chosen)}catch{}showVoice();tell("How is this voice, sir? To hear another, say change your voice.")}
+  else if(c.do==="repeat"){const m=S.chat.filter(x=>x.role==="assistant").pop();m?say(m):tell("I have not said anything yet, sir.")}
+  else if(c.do==="help")tell("Ask me anything. You can also say: read my plans, add a task, mark a task as done, show my memory, repeat that, change your voice, or stop listening.");
+  else if(c.do==="read"){tab("plans");tell(open.length?`You have ${open.length} open. `+open.slice(0,6).map(p=>p.title+".").join(" "):"You have nothing open, sir.")}
+  else if(c.do==="home"){setHome(c.town);tell(`I'll remember that you live in ${c.town}, sir.`)}
+  else if(c.do==="show"){tab(c.tab);tell("Here you are, sir.")}
+  else if(c.do==="add"){const t=c.title[0].toUpperCase()+c.title.slice(1);save("plans",{id:uid(),at:Date.now(),title:t,done:false,steps:[]});tell(`I added the task: ${t}.`)}
+  else if(c.do==="done"){const hit=open.filter(p=>p.title.toLowerCase().includes(c.title));if(hit.length===1){save("plans",{...hit[0],done:true});tell(`${hit[0].title} is done. Well done, sir.`)}else tell(hit.length?"More than one task matches. Please say its full name.":"I can't find that task, sir.")}
+  return true;
+}
+function hear(){
+  const r=rec=new SR();r.lang="en-GB";r.continuous=false;r.interimResults=false;began=Date.now();
+  r.onresult=e=>{
+    if(rec!==r||!hands||busy||saying)return;fails=0;
+    const text=Array.from(e.results).map(x=>x[0].transcript).join(" ").trim(),c=ALFRED.called(text);
+    const q=c?c.question:Date.now()<openUntil?text:null;if(q===null)return;
+    rec=null;try{r.abort()}catch{}
+    if(q){openUntil=0;if(!obey(q)){tab("talk");ask(q)}}else{openUntil=Date.now()+20000;if(voice&&canSay())say({id:"yes",text:"Yes, sir?"})}
+    showHands();
+  };
+  r.onerror=e=>{if(rec!==r)return;
+    if(/not-allowed|service-not-allowed/.test(e.error))handsOff(NO_MIC);
+    else if(e.error==="audio-capture")handsOff("No microphone was found.");
+    else if(e.error==="network")fails++};
+  r.onend=()=>{if(rec!==r)return;rec=null;if(Date.now()-began<700)fails++;if(fails>5)handsOff("Listening keeps stopping on this browser. Try Chrome.")};
+  r.start();
+}
+let wasOff=false;
+function beat(){
+  if(!hands)return;const wait=!!busy||!!saying;
+  if(wait){wasOff=true;if(rec){const r=rec;rec=null;try{r.abort()}catch{}}}
+  else{if(wasOff){wasOff=false;openUntil=Date.now()+20000}if(!rec)try{hear()}catch{rec=null;if(++fails>5)handsOff("Listening could not start. Try again.")}}
+  showHands();
+}
+$("hands").onclick=()=>{
+  if(hands)return handsOff();if(hearing||busy)return;if(!SR)return note(NO_MIC);
+  hush();note();fails=0;openUntil=0;wasOff=false;hands=true;
+  if(voice&&gb.length)try{const u=new SpeechSynthesisUtterance(" ");u.volume=0;synth.speak(u)}catch{}
+  try{hear()}catch{return handsOff(NO_MIC)}
+  if(hands){pulse=setInterval(beat,400);showHands()}
+};
+document.addEventListener("visibilitychange",()=>{if(document.hidden&&hands)handsOff("“Hey Alfred” turned off because you left this page.")});
 const WHY={not_granted:"ALFRED needs your permission to use Claude. Send again and allow it.",rate_limited:"You have reached a Claude usage limit. Try again later."};
-async function ask(q){
+let needTown=null,lastWeb=null;
+const setHome=t=>save("memory",{id:"home",at:Date.now(),text:"Lives in "+t,home:t,interest:false});
+async function ask(q,real=q){
   if(!sample||busy||!q)return;
-  const live=canWeb&&(web||ALFRED.needsWeb(q)),now=new Date().toString(),past=S.chat.slice(-16);
+  // A local question without a town: ask once, keep the town, then answer the first question.
+  if(needTown){const first=needTown,t=ALFRED.town(q);needTown=null;if(t){setHome(t);real=first}}
+  if(canWeb&&real===q&&ALFRED.needsHome(q)&&!ALFRED.homeOf(S.memory)){
+    needTown=q;$("msg").value="";grow();
+    await save("chat",{id:uid(),at:Date.now(),role:"user",text:q});
+    const r={id:uid(),at:Date.now()+1,role:"assistant",text:"Which town do you live in, sir? I'll remember it for next time.",proposals:[],sources:[]};
+    save("chat",r);end();if(voice&&canSay())say(r);return;
+  }
+  const follow=lastWeb&&Date.now()-lastWeb.at<300000&&ALFRED.followsUp(q)?lastWeb.q:null;hush();const aloud=voice&&canSay();
+  if(aloud&&gb.length)try{const u=new SpeechSynthesisUtterance(" ");u.volume=0;synth.speak(u)}catch{} // iPhones allow later speech only after a tap starts some
+  const live=canWeb&&(web||!!follow||ALFRED.needsWeb(real)),now=new Date().toString(),past=S.chat.slice(-16);
   busy=new AbortController();note();$("msg").value="";grow();$("send").textContent="Stop";
   const mine={id:uid(),at:Date.now(),role:"user",text:q},kept=save("chat",mine);
-  const b=el("div","m"),p=el("p","",live?"Searching the web. Your chat and private memories are not sent.":"One moment, sir…");b.append(p);$("log").append(b);end();
+  const b=el("div","m"),p=el("p","",live?"Searching the web. Your chat and other memories are not sent.":"One moment, sir…");b.append(p);$("log").append(b);end();
   let raw="";
   try{
-    const input=live?ALFRED.webPrompt({question:q,memories:S.memory,now}):[
-      {role:"user",content:ALFRED.chatPrompt({memories:S.memory,plans:S.plans,now})},{role:"assistant",content:"Understood."},
+    const input=live?ALFRED.webPrompt({question:real,memories:S.memory,now,voice:aloud,before:follow,home:follow||ALFRED.needsHome(real)?ALFRED.homeOf(S.memory):null}):[
+      {role:"user",content:ALFRED.chatPrompt({memories:S.memory,plans:S.plans,now,voice:aloud})},{role:"assistant",content:"Understood."},
       ...past.map(m=>({role:m.role,content:m.text||"(no text)"})),{role:"user",content:q}];
     const r=await sample(input,{cache:false,signal:busy.signal,...(live?{webSearch:true}:{}),onText:({text})=>{raw=text;const near=$("main").scrollHeight-$("main").scrollTop-$("main").clientHeight<120;b.replaceChildren();rich(b,ALFRED.visible(text));if(near)end()}});
     const out=ALFRED.parse(r.text,!live);
     const sources=(r.sources||[]).filter(s=>/^https?:\/\//.test(s.url)).slice(0,8).map(s=>({url:s.url,title:String(s.title||"").slice(0,160)}));
-    busy=null;
-    save("chat",{id:uid(),at:Date.now(),role:"assistant",text:(out.text||(out.proposals.length?"I need your approval, sir.":"I have no answer for that, sir."))+(r.truncated?"\n\n(The answer was cut short.)":""),proposals:out.proposals,sources});
+    if(live)lastWeb={q:real,at:Date.now()};
+    busy=null;const reply={id:uid(),at:Date.now(),role:"assistant",text:(out.text||(out.proposals.length?"I need your approval, sir.":"I have no answer for that, sir."))+(r.truncated?"\n\n(The answer was cut short.)":""),proposals:out.proposals,sources};
+    save("chat",reply);if(aloud&&voice)say(reply);
   }catch(e){
     const stopped=busy?.signal.aborted;busy=null;
     const part=ALFRED.visible(raw).trim();
     if(part)save("chat",{id:uid(),at:Date.now(),role:"assistant",text:part+"\n\n(Stopped early.)",proposals:[],sources:[]});
-    else{await kept;await drop("chat",mine.id);$("msg").value=q;grow()}
-    if(!stopped)note(WHY[e?.code]||"ALFRED could not answer. Try again.");
+    else{await kept;await drop("chat",mine.id);$("msg").value=real;grow()}
+    if(!stopped){const t=WHY[e?.code]||"ALFRED could not answer. Try again.";note(t);if(hands)tell(t)}
   }
   setWeb(false);$("send").textContent="Send";draw("chat");end();
 }
@@ -177,14 +309,18 @@ $("f-msg").onsubmit=e=>{e.preventDefault();busy?busy.abort():ask($("msg").value.
 $("f-plan").onsubmit=e=>{e.preventDefault();const t=$("newplan").value.trim();if(t&&ready){save("plans",{id:uid(),at:Date.now(),title:t,done:false,steps:[]});$("newplan").value=""}};
 $("f-mem").onsubmit=e=>{e.preventDefault();const t=$("newmem").value.trim();if(t&&ready){save("memory",{id:uid(),at:Date.now(),text:t,interest:$("newint").checked});$("newmem").value="";$("newint").checked=false}};
 $("clear").replaceWith(del(async()=>{try{if(db){const all=await db.collection(path("chat")).get();for(const d of all.docs)await db.doc(path("chat",d.id)).delete()}S.chat=[];draw("chat");tab("talk")}catch{note("The chat could not be fully cleared. Try again.")}},"Clear chat"));
-[["Plan my training week","Plan my training week. Ask me what you need first."],["Martial arts drill","Give me a 15-minute solo martial arts drill. Ask my style and level first."],["Quick recipe","Suggest a quick high-protein meal. Ask what I have."],["Draft an email","Help me draft an email. Ask who it is for and what I want."],["News for me","Pick today's news for me."],["Weather",null]]
-  .forEach(([t,q])=>$("chips").append(btn(t,()=>{if(q)return ask(q);$("msg").value="Weather today in ";$("msg").focus()})));
+[["Plan my training week","Plan my training week. Ask me what you need first."],["Martial arts drill","Give me a 15-minute solo martial arts drill. Ask my style and level first."],["Quick recipe","Suggest a quick high-protein meal. Ask what I have."],["Draft an email","Help me draft an email. Ask who it is for and what I want."],["News for me","Pick today's news for me."],["Weather","What is the weather today?"]]
+  .forEach(([t,q])=>$("chips").append(btn(t,()=>{ask(q)})));
 window.claude?.hot?.snapshot?.(()=>({msg:$("msg").value}));window.claude?.hot?.ready?.(d=>{if(d?.msg&&!$("msg").value){$("msg").value=d.msg;grow()}});
 
 async function start(){
   const use=n=>Promise.resolve(window.claude?.use?.(n)).catch(()=>null)||null;
   use("sample").then(async s=>{sample=s||null;if(!s){note("ALFRED can only talk when this page is open in Claude and you are signed in.");return}
     try{canWeb=!!(await s.limits()).webSearch}catch{}$("web").hidden=!canWeb;$("send").disabled=!ready});
+  use("tts").then(t=>{if(!t)return;tts=t;
+    t.onState(({state})=>{if(state==="idle"&&!synth?.speaking)mark(null)});showVoice();if(!busy)draw("chat")});
+  loadVoices();try{synth?.addEventListener("voiceschanged",loadVoices)}catch{}
+  use("dictation").then(d=>{if(d)listen(d)});
   const slow=setTimeout(()=>{if(!ready)note("Still opening your saved things. Check your connection.")},10000);
   try{
     const[d,u]=await Promise.all([use("db"),use("user")]),id=d&&u?await u.id():null;
