@@ -209,7 +209,7 @@ class LoopbackIntegrationTests(unittest.TestCase):
             try:
                 endpoint = f"http://localhost:{server.server_port}/v1/chat/completions"
                 model = ChatModel(endpoint, "local-test")
-                with patch.dict("os.environ", {"http_proxy": "http://127.0.0.1:1", "no_proxy": ""}, clear=True):
+                with patch.dict("os.environ", {"http_proxy": "http://127.0.0.1:1", "no_proxy": ""}):
                     self.assertEqual(model.ask("hello", system="rules"), "Local test response")
                     with self.assertRaises(ModelError):
                         model.ask("redirect", system="rules")
