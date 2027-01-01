@@ -21,6 +21,7 @@
 - [x] Ask before spending, sending or deleting, with safe defaults for new actions
 - [x] Weather
 - [x] Recipes
+- [x] Phone-friendly app that runs inside Claude (`web/`)
 
 ## v0.4 — Personal skills (planned)
 

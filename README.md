@@ -138,6 +138,10 @@ Only `/ask` and `/plan` contact the configured model. Do not include or share pr
 
 Tasks and unshared memories are never attached. Plans are only text until you type `/plan save`, which must be in the same session. Remote services may charge separately. The automated tests mock the model. Version 0.2 was also run by hand against a local Qwen2.5 3B model served by `llama-cpp-python`; hosted providers have not yet been validated. Weather and recipes were checked against the live services for version 0.3. Small models can give wrong answers, so check important facts.
 
+## Phone app
+
+[`web/`](web/README.md) holds a separate, phone-friendly ALFRED that runs as an artifact inside Claude. It keeps its own plans and memories, and does not share data with the Python version.
+
 ## Project structure
 
 ```text
@@ -154,6 +158,7 @@ alfred/
   planning.py    Structured plan parsing
   storage.py     SQLite memory, tasks and settings
   models.py      Optional text-only model adapter
+web/             Phone-friendly app that runs inside Claude
 tests/           Automated unit tests
 docs/            Architecture and roadmap
 .github/         Continuous integration
@@ -163,6 +168,7 @@ docs/            Architecture and roadmap
 
 ```sh
 python -m unittest discover -s tests -v
+node --test web/logic.test.js
 python -m alfred --version
 ```
 
