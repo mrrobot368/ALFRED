@@ -23,9 +23,9 @@
 - [x] Recipes
 - [x] Phone-friendly app that runs inside Claude (`web/`)
 
-## v0.4 — Personal skills (planned)
+## v0.4 — Personal skills (in progress)
 
-- [ ] Gym and martial arts trainer
+- [x] Gym and martial arts trainer
 - [ ] News chosen from the user's interests
 - [ ] Monitoring of the user's own network
 

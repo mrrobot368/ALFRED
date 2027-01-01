@@ -30,6 +30,15 @@ class Store:
             CREATE TABLE IF NOT EXISTS settings (
                 name TEXT PRIMARY KEY, value TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS training_log (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                day TEXT NOT NULL,
+                kind TEXT NOT NULL CHECK (kind IN ('workout', 'lift')),
+                name TEXT NOT NULL,
+                note TEXT NOT NULL DEFAULT '',
+                weight REAL, unit TEXT, reps INTEGER,
+                previous_next TEXT  -- programme position to restore if removed
+            );
             -- Permission to share covers one exact value, so changing a memory
             -- revokes it. A separate table keeps v0.1 able to use this file.
             CREATE TABLE IF NOT EXISTS shared_memory (
@@ -119,6 +128,52 @@ class Store:
     def delete_setting(self, name: str):
         with self.db:
             self.db.execute("DELETE FROM settings WHERE name=?", (name,))
+
+    def start_programme(self, programme: str):
+        with self.db:
+            self.db.executemany("INSERT OR REPLACE INTO settings VALUES (?, ?)",
+                                [("training", programme), ("training_next", "0")])
+            # Old positions mean nothing in the new programme.
+            self.db.execute("UPDATE training_log SET previous_next=NULL")
+
+    def trained_on(self, day: str) -> bool:
+        return self.db.execute(
+            "SELECT 1 FROM training_log WHERE kind='workout' AND day=? LIMIT 1", (day,)
+        ).fetchone() is not None
+
+    def log_workout(self, day: str, name: str, note: str, following: str):
+        """Save a workout and move the programme on, together."""
+        with self.db:
+            self.db.execute(
+                "INSERT INTO training_log(day, kind, name, note, previous_next) VALUES (?, 'workout', ?, ?,"
+                " COALESCE((SELECT value FROM settings WHERE name='training_next'), '0'))",
+                (day, name, note),
+            )
+            self.db.execute("INSERT OR REPLACE INTO settings VALUES ('training_next', ?)", (following,))
+
+    def log_lift(self, day: str, name: str, weight: float, unit: str, reps: int):
+        with self.db:
+            self.db.execute(
+                "INSERT INTO training_log(day, kind, name, weight, unit, reps) VALUES (?, 'lift', ?, ?, ?, ?)",
+                (day, name, weight, unit, reps),
+            )
+
+    def training_log(self, limit: int):
+        return list(self.db.execute("SELECT * FROM training_log ORDER BY id DESC LIMIT ?", (limit,)))
+
+    def lifts(self, name: str):
+        return list(self.db.execute(
+            "SELECT * FROM training_log WHERE kind='lift' AND name=? ORDER BY id DESC", (name,)
+        ))
+
+    def delete_training(self, entry_id: int) -> bool:
+        """Delete an entry. Removing a workout also moves the programme back."""
+        with self.db:
+            self.db.execute(
+                "INSERT OR REPLACE INTO settings SELECT 'training_next', previous_next FROM training_log"
+                " WHERE id=? AND previous_next IS NOT NULL", (entry_id,)
+            )
+            return self.db.execute("DELETE FROM training_log WHERE id=?", (entry_id,)).rowcount > 0
 
     def add_task(self, title: str) -> int:
         return self.add_tasks([title])[0]

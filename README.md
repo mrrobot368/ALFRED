@@ -4,7 +4,7 @@
 
 An open-source, local-first personal AI assistant inspired by the idea of an intelligent digital butler. The long-term goal is to build a modular system for reasoning, voice, contextual memory, task execution and secure automation.
 
-**Version 0.3.0 — permissions and first skills**
+**Version 0.4.0 — personal trainer**
 
 This version is a working text-based assistant, not a fully autonomous AI. It supports offline commands and optional text-only AI reasoning through a compatible model endpoint. No API key is needed. Only `/weather`, `/recipe`, `/ask` and `/plan` use the network.
 
@@ -17,6 +17,7 @@ This version is a working text-based assistant, not a fully autonomous AI. It su
 - Optional AI-generated answers, with no model-controlled tools.
 - Structured plans that you can save as tasks.
 - Permission rules: ALFRED asks before it deletes, and before any future spending or sending.
+- Gym and martial arts trainer with a workout log. Works offline.
 - Weather and recipes from free online services.
 - Your choice of title, tone and history length.
 - Per-memory permission: the model sees only the memories you share.
@@ -65,6 +66,14 @@ ALFRED > #1 [ ] Design the next module
 | `/task list` | List tasks |
 | `/task done ID` | Complete a task |
 | `/time` | Show local date and time |
+| `/train setup FOCUS DAYS LEVEL` | Choose a programme, such as `/train setup both 4 beginner` |
+| `/train` | Show your next workout |
+| `/train week` | Show your whole programme |
+| `/train done [NOTE]` | Log the workout and move to the next one |
+| `/train lift NAME 60x5` | Log a set as weight x reps; use weight 0 for bodyweight |
+| `/train lift NAME` | Show your history for one exercise |
+| `/train log` | Show recent training |
+| `/train undo` | Remove the last entry, after you type `yes` |
 | `/weather [CITY]` | Weather now and for 3 days; `Paris, Texas` narrows the place |
 | `/recipe NAME` | Find a recipe by dish or main ingredient |
 | `/recipe random` | Show a random recipe |
@@ -94,6 +103,12 @@ ALFRED > #1 [ ] Design the next module
 ALFRED must ask before it spends money, sends a message or deletes anything. Looking up weather or recipes, and writing text without sending it, need no approval. Spending and sending do not exist yet; the rules are there for future skills. They are fixed in the code and cannot be turned off in the settings.
 
 An approval covers one action. Type `yes` straight after the question; any other input cancels. In a one-shot command, add `--yes` to approve, for example `python -m alfred -c "/forget project" --yes`.
+
+### Trainer
+
+Choose a focus (`gym`, `martial` or `both`), 1 to 5 days a week, and a level (`beginner`, `intermediate` or `advanced`). Workouts come in order, not on fixed weekdays, so a missed day does not matter. Martial arts sessions are solo drills without contact. Weights use kilograms or pounds, following the `units` setting. Changing your programme keeps your log.
+
+These are general programmes, not medical advice. ALFRED cannot see your form. If you have an injury or a health condition, ask a doctor first. The log stays in your local database and is never sent to the AI model.
 
 ### Online services
 
@@ -153,12 +168,13 @@ alfred/
   core.py        Command routing and policy
   permissions.py What needs the user's approval
   web.py         Bounded online lookups
+  training.py    Trainer programmes and log
   weather.py     Weather skill
   recipes.py     Recipe skill
   settings.py    Persona settings and validation
   context.py     What the model may see
   planning.py    Structured plan parsing
-  storage.py     SQLite memory, tasks and settings
+  storage.py     SQLite memory, tasks, settings and training log
   models.py      Optional text-only model adapter
 web/             Phone-friendly app that runs inside Claude
 tests/           Automated unit tests

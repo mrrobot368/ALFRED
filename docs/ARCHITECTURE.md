@@ -19,6 +19,8 @@ flowchart TD
     L -->|Text only| C
     L -->|Plan text| V[Plan validator]
     V --> C
+    C --> G[Trainer]
+    S --> G
     C --> A{Permission rules}
     A -->|Lookup allowed| W[Weather and recipe skills]
     A -->|Delete: after user types yes| S
@@ -36,6 +38,7 @@ flowchart TD
 - `permissions.py` decides which actions need approval. Anything not explicitly allowed needs it, so a new action type is safe by default. A new skill must pass its actions through `Alfred._request`.
 - An approval covers one action and only the next user input. Model output is never read as an answer.
 - Weather and recipe lookups use fixed HTTPS hosts with a timeout and size limit, and reject redirects. Replies are untrusted text.
+- The trainer uses fixed programmes, not model output. Its log is stored locally and is never added to model requests.
 - Session history lives in RAM, is limited by turns and size, and is never written to disk.
 - Plan replies are untrusted. They are parsed as JSON with strict types, step counts and lengths, and rejected if they do not fit.
 - The v0.2 tables are additions, so a v0.1 database opens without conversion and v0.1 can still open it.

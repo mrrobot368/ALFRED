@@ -12,6 +12,7 @@ from .permissions import Action, Request
 from .planning import INSTRUCTIONS, Plan, parse_plan
 from .settings import DEFAULTS, Settings
 from .storage import Store
+from .training import Trainer
 from .web import LookupFailed
 
 HELP = """Commands:
@@ -26,6 +27,14 @@ HELP = """Commands:
   /task list              List tasks
   /task done ID           Mark a task complete
   /time                   Show local date and time
+  /train                  Show your next workout
+  /train setup FOCUS DAYS LEVEL
+                          Choose gym, martial or both; 1-5 days a week;
+                          beginner, intermediate or advanced
+  /train week             Show your whole programme
+  /train done [NOTE]      Log the workout and move to the next one
+  /train lift NAME 60x5   Log a set (weight x reps); NAME alone shows history
+  /train log | undo       Show the log, or remove the last entry (asks first)
   /weather [CITY]         Weather now and for 3 days (online)
   /recipe NAME            Find a recipe by dish or ingredient (online)
   /recipe random          Show a random recipe (online)
@@ -55,6 +64,7 @@ class Alfred:
         self.model = model
         self.settings = Settings(store)
         self.conversation = Conversation()
+        self.trainer = Trainer(store)
         self.plan: Plan | None = None
         self.pending: Request | None = None
 
@@ -146,6 +156,11 @@ class Alfred:
             return self.invalid("Usage: /task add TITLE | /task list | /task done ID")
         if cmd == "/permissions":
             return Reply(permissions.describe())
+        if cmd == "/train":
+            try:
+                return self._train(arg)
+            except ValueError as exc:
+                return self.invalid(f"Trainer: {exc}.")
         if cmd == "/weather":
             city = arg or self.settings.get("city")
             if city == "none":
@@ -177,6 +192,30 @@ class Alfred:
         if cmd == "/settings":
             return self._settings(arg)
         return self.invalid("Unknown command. Type /help.")
+
+    def _train(self, arg: str) -> Reply:
+        action, _, value = arg.partition(" ")
+        action, value = action.lower(), value.strip()
+        if action == "setup":
+            return Reply(self.trainer.setup(value))
+        if action == "done":
+            return Reply(self.trainer.done(value))
+        if action == "lift" and value:
+            unit = "kg" if self.settings.get("units") == "metric" else "lb"
+            return Reply(self.trainer.lift(value, unit))
+        if not value:
+            if action in {"", "week", "log"}:
+                return Reply({"": self.trainer.next, "week": self.trainer.week, "log": self.trainer.log}[action]())
+            if action == "undo":
+                entry = self.trainer.last()
+                if entry is None:
+                    return Reply("Nothing logged yet.")
+                return self._request(
+                    Action.DELETE, f"Delete the last training entry ({self.trainer.describe(entry)})?",
+                    lambda: self.trainer.undo(entry["id"]),
+                )
+        return self.invalid("Usage: /train | /train setup FOCUS DAYS LEVEL | /train week | /train done [NOTE]"
+                            " | /train lift NAME WEIGHTxREPS | /train log | /train undo")
 
     def _lookup(self, run: Callable[[], str]) -> Reply:
         try:
