@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>ALFRED butler</title>
+<meta name="claude:search" content="A personal AI butler chat app. Talk to it in normal words for training advice, recipes, email drafts, plans, weather and news. It proposes memories and plans, and saves them only after a Yes tap. Burgundy and white, with a drawn dinner-jacket front. Also called an AI assistant or digital butler.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:wght@600&family=Figtree:wght@400;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1b0a10);--ink:light-dark(#1a1214,#f8eef0);--soft:light-dark(#6a5a5e,#c3a9b0);--wine:#7b1231;--panel:light-dark(#f4eef0,#2e141d);--line:light-dark(#dccfd3,#52303b);--act:light-dark(#7b1231,#f2a3b8);--onact:light-dark(#fff,#2a0913)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+button,input,textarea{font:inherit;color:inherit}
+button{min-height:44px;border:1px solid var(--line);background:none;border-radius:8px;padding:0 14px;cursor:pointer}
+button.main{background:var(--act);color:var(--onact);border-color:var(--act);font-weight:600}
+button:disabled{opacity:.5}:focus-visible{outline:3px solid var(--act);outline-offset:2px}
+input,textarea{width:100%;min-height:44px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+h2{font:600 30px/1.1 "Bodoni Moda",Georgia,serif;margin:0 0 6px}p{margin:0 0 10px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+.top{background:var(--wine);color:#fff;padding:6px 16px 0;flex:none}
+.top claude-header{display:flex;align-items:center;min-height:36px;--claude-color:#fff;--claude-background:transparent}
+.top h1{font:600 24px/1 "Bodoni Moda",Georgia,serif;margin:0;flex:1}
+nav{display:flex;gap:4px}nav button{border:0;border-bottom:3px solid transparent;border-radius:0;padding:0 12px;color:#fff}
+nav button[aria-selected=true]{border-color:#fff;font-weight:600}nav :focus-visible{outline-color:#fff;outline-offset:-4px}
+#note{background:var(--panel);padding:8px 16px;font-size:14px;flex:none}
+main{flex:1;overflow-y:auto}.in{max-width:760px;margin:auto;padding:18px 16px}
+</style>
+<header class="top"><claude-header><h1>ALFRED</h1></claude-header>
+<nav role="tablist"><button role="tab" id="t-talk" aria-selected="true">Talk</button><button role="tab" id="t-plans" aria-selected="false">Plans</button><button role="tab" id="t-memory" aria-selected="false">Memory</button></nav></header>
+<div id="note" role="status">Opening your saved things…</div>
+<main id="main">
+<style>
+#hello svg{display:block;width:100%;height:clamp(190px,36vh,330px)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.m{margin:0 0 16px;overflow-wrap:anywhere}.m.me{margin-left:15%;background:var(--panel);border-radius:12px;padding:10px 14px;white-space:pre-wrap}
+.m ul,.m ol{margin:0 0 10px;padding-left:22px}.src{font-size:14px}.src a{color:var(--act);display:block}
+.m .copy{font-size:14px;min-height:44px;padding:0 10px;border:0;color:var(--soft);margin-left:-10px}
+.ask{border:2px solid var(--act);border-radius:12px;padding:12px 14px;margin:8px 0}.ask b{display:block}.ask .row{display:flex;gap:8px;margin-top:10px}.ask .row button{flex:1}
+.ask.done{border:1px solid var(--line);color:var(--soft)}
+</style>
+<section id="v-talk">
+<div id="hello" hidden>
+<svg viewBox="0 0 600 300" preserveAspectRatio="xMidYMin slice" aria-hidden="true">
+<rect x="-600" width="1800" height="300" fill="#7b1231"/><path d="M170 0H430L330 300H270Z" fill="#fff"/><path d="M300 60 430 0 330 300H300Z" fill="#e9e3e6"/>
+<path d="M-600 40Q40 30 175 0L285 300H-600Z" fill="#17121a"/><path d="M1200 40Q560 30 425 0L315 300H1200Z" fill="#0e0a10"/>
+<path d="M175 0 118 40 92 120 140 128 112 156 285 300Z" fill="#302733"/><path d="M425 0 482 40 508 120 460 128 488 156 315 300Z" fill="#241d28"/>
+<path d="M238 0 300 42 246 78 206 0ZM362 0 300 42 354 78 394 0Z" fill="#fff" stroke="#cfc5ca" stroke-width="2"/>
+<path d="M300 62C270 34 236 30 218 40Q210 68 218 98C240 106 272 98 300 76C328 98 360 106 382 98Q390 68 382 40C364 30 330 34 300 62Z" fill="#a81c46"/><path d="M300 76C328 98 360 106 382 98Q386 84 386 70Q340 80 300 70Q260 80 214 70 214 84 218 98C240 106 272 98 300 76Z" fill="#7b1231"/><rect x="286" y="52" width="28" height="36" rx="8" fill="#c43a62"/>
+<g fill="#17121a"><circle cx="300" cy="140" r="6"/><circle cx="300" cy="190" r="6"/><circle cx="300" cy="240" r="6"/></g>
+<path d="M418 196 496 180 500 192 422 208Z" fill="#fff"/><path d="M426 195 440 166 456 189 474 160 486 183Z" fill="#fff"/></svg>
+<div class="in"><h2>At your service, sir.</h2><p>Talk to me in normal words. I ask before I save or plan anything.</p></div></div>
+<div class="in" id="log" aria-live="polite"></div>
+<div class="in chips" id="chips" style="padding-top:0"></div>
+</section>
+<style>
+.add{display:flex;gap:8px;margin:14px 0}.add button{flex:none}.item{border-top:1px solid var(--line);padding:12px 0;display:flex;gap:10px;align-items:flex-start}
+.item .x{flex:1;overflow-wrap:anywhere}.item label{display:flex;gap:10px;align-items:center;min-height:44px}.item input[type=checkbox],.tick input{width:22px;min-height:22px;flex:none;accent-color:var(--act)}
+.off{text-decoration:line-through;color:var(--soft)}.item small{color:var(--soft);font-size:14px;display:block}.tick{display:flex;gap:10px;align-items:center;min-height:44px}
+</style>
+<section id="v-plans" class="in" hidden><h2>Plans and tasks</h2><p>Only things you approved or added are here.</p>
+<form class="add" id="f-plan"><input id="newplan" aria-label="New task" placeholder="Add a task" maxlength="120"><button class="main">Add</button></form><div id="plans"></div></section>
+<section id="v-memory" class="in" hidden><h2>What ALFRED knows</h2><p>He uses this when you talk. Interests are also used when he searches for news. Don't save passwords.</p>
+<form id="f-mem"><div class="add" style="margin-bottom:0"><input id="newmem" aria-label="New memory" placeholder="Add something about you" maxlength="300"><button class="main">Add</button></div><label class="tick"><input type="checkbox" id="newint">This is a news interest</label></form>
+<div id="mems"></div><p style="margin-top:24px"><button id="clear">Clear chat</button></p></section>
+</main>
+<style>
+#bar{flex:none;border-top:1px solid var(--line);padding:10px 16px max(10px,env(safe-area-inset-bottom))}#bar form{max-width:728px;margin:auto;display:flex;gap:8px;align-items:flex-end}
+#msg{resize:none;max-height:130px;line-height:1.4}#web[aria-pressed=true]{background:var(--act);color:var(--onact)}#bar button{flex:none}
+</style>
+<footer id="bar"><form id="f-msg"><button type="button" id="web" aria-pressed="false" title="Search the web for this question" hidden>Web</button><textarea id="msg" rows="1" aria-label="Message to ALFRED" placeholder="Ask ALFRED" maxlength="6000"></textarea><button class="main" id="send" disabled>Send</button></form></footer>
+<script src="logic.js"></script>
+<script>
+{
+const $=i=>document.getElementById(i),el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const S={chat:[],plans:[],memory:[]},uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+let db=null,root="",sample=null,canWeb=false,web=false,busy=null,ready=false;
+const note=(t="")=>{$("note").textContent=t;$("note").hidden=!t};
+const btn=(t,f,c)=>{const b=el("button",c,t);b.type="button";b.onclick=f;return b};
+
+// Storage. Every item is its own document in the viewer's private area.
+const path=(k,id)=>`${root}/lists/${k}`+(id?"/"+id:"");
+async function save(k,o){
+  const list=S[k],i=list.findIndex(x=>x.id===o.id);i<0?list.push(o):list[i]=o;draw(k);
+  if(!db)return;const{id,...d}=o;
+  try{await db.doc(path(k,id)).set(d)}catch{note("That could not be saved. Check your connection and try again.")}
+}
+async function drop(k,id){
+  try{if(db)await db.doc(path(k,id)).delete();S[k]=S[k].filter(x=>x.id!==id);draw(k)}catch{note("That could not be deleted. Try again.")}
+}
+// Deleting always takes a second, separate tap.
+function del(fn,label="Delete"){const b=btn(label,()=>{if(b.dataset.sure){b.disabled=true;fn();return}b.dataset.sure=1;b.className="main";b.textContent="Yes, "+label.toLowerCase();setTimeout(()=>{if(b.disabled)return;delete b.dataset.sure;b.className="";b.textContent=label},4000)});return b}
+
+// Model text becomes text nodes only, never markup.
+function inline(e,s){s.split(/\*\*(.+?)\*\*/g).forEach((p,i)=>p&&e.append(i%2?el("strong","",p):p))}
+function rich(box,text){
+  let list=null;
+  for(const line of text.split("\n")){
+    const m=line.match(/^\s*(?:([-*•])|(\d+)[.)])\s+(.*)/);
+    if(m){const t=m[1]?"UL":"OL";if(list?.tagName!==t){list=el(t);if(m[2])list.start=+m[2];box.append(list)}const li=el("li");inline(li,m[3]);list.append(li)}
+    else if(line.trim()){list=null;const p=el("p");inline(p,line.replace(/^#+\s*/,""));box.append(p)}
+  }
+}
+// A proposal does nothing until the Yes button is tapped.
+async function decide(m,i,yes){
+  const p=m.proposals[i];if(p.state!=="waiting")return;
+  const proposals=m.proposals.map((q,j)=>j===i?{...q,state:yes?"yes":"no"}:q);
+  await save("chat",{...m,proposals});
+  if(!yes)return;
+  if(p.type==="remember")await save("memory",{id:uid(),at:Date.now(),text:p.text,interest:p.interest});
+  if(p.type==="plan")await save("plans",{id:uid(),at:Date.now(),title:p.title,done:false,steps:p.steps.map(t=>({t,done:false}))});
+}
+function card(m,p,i){
+  const c=el("div","ask"+(p.state==="waiting"?"":" done"));
+  c.append(el("b","",p.type==="plan"?(p.steps.length?"Start this plan?":"Add this task?"):p.interest?"Remember this interest?":"Remember this?"),el("div","",p.text||p.title));
+  if(p.steps?.length){const o=el("ol");p.steps.forEach(s=>o.append(el("li","",s)));c.append(o)}
+  if(p.state==="waiting"){const r=el("div","row");r.append(btn("Yes",()=>decide(m,i,true),"main"),btn("No",()=>decide(m,i,false)));c.append(r)}
+  else c.append(el("small","",p.state==="yes"?"You said yes. Saved.":"You said no. Nothing saved."));
+  return c;
+}
+function bubble(m){
+  if(m.role==="user")return el("div","m me",m.text);
+  const b=el("div","m");rich(b,m.text);
+  if(m.sources?.length){const s=el("div","src");s.append(el("b","","Sources"));m.sources.forEach(x=>{const a=el("a","",x.title||x.url);a.href=x.url;a.rel="noopener";a.target="_blank";s.append(a)});b.append(s)}
+  (m.proposals||[]).forEach((p,i)=>b.append(card(m,p,i)));
+  const c=btn("Copy",async()=>{try{await navigator.clipboard.writeText(m.text);c.textContent="Copied"}catch{c.textContent="Copy failed"}},"copy");b.append(c);
+  return b;
+}
+const draws={
+  chat(){$("log").replaceChildren(...S.chat.map(bubble));const none=ready&&!S.chat.length&&!busy;$("hello").hidden=!none;$("chips").hidden=!ready||!!busy||S.chat.length>0},
+  plans(){
+    $("plans").replaceChildren(...[...S.plans].sort((a,b)=>a.done-b.done||b.at-a.at).map(p=>{
+      const r=el("div","item"),x=el("div","x"),tick=(t,on,f)=>{const l=el("label"),i=el("input");i.type="checkbox";i.checked=on;i.onchange=()=>f(i.checked);l.append(i,el("span",on?"off":"",t));return l};
+      const main=tick(p.title,p.done,v=>save("plans",{...p,done:v}));main.style.fontWeight=600;x.append(main);
+      p.steps.forEach((s,j)=>x.append(tick(s.t,s.done,v=>save("plans",{...p,steps:p.steps.map((q,k)=>k===j?{...q,done:v}:q)}))));
+      r.append(x,del(()=>drop("plans",p.id)));return r}));
+    if(!S.plans.length)$("plans").append(el("p","","Nothing yet. Add a task, or ask ALFRED to plan something."))},
+  memory(){
+    $("mems").replaceChildren(...[...S.memory].sort((a,b)=>b.at-a.at).map(m=>{const r=el("div","item"),x=el("div","x",m.text);if(m.interest)x.append(el("small","","News interest"));r.append(x,del(()=>drop("memory",m.id)));return r}));
+    if(!S.memory.length)$("mems").append(el("p","","Nothing yet. Tell ALFRED about your goals, training and interests."))}
+};
+const draw=k=>draws[k](),end=()=>{$("main").scrollTop=$("main").scrollHeight};
+function tab(n){for(const k of["talk","plans","memory"]){$("v-"+k).hidden=k!==n;$("t-"+k).setAttribute("aria-selected",k===n)}$("bar").hidden=n!=="talk";if(n==="talk"&&S.chat.length)end();else $("main").scrollTop=0}
+for(const k of["talk","plans","memory"])$("t-"+k).onclick=()=>tab(k);
+
+const setWeb=v=>{web=v&&canWeb;$("web").setAttribute("aria-pressed",web)};$("web").onclick=()=>setWeb(!web);
+const WHY={not_granted:"ALFRED needs your permission to use Claude. Send again and allow it.",rate_limited:"You have reached a Claude usage limit. Try again later."};
+async function ask(q){
+  if(!sample||busy||!q)return;
+  const live=canWeb&&(web||ALFRED.needsWeb(q)),now=new Date().toString(),past=S.chat.slice(-16);
+  busy=new AbortController();note();$("msg").value="";grow();$("send").textContent="Stop";
+  const mine={id:uid(),at:Date.now(),role:"user",text:q},kept=save("chat",mine);
+  const b=el("div","m"),p=el("p","",live?"Searching the web. Your chat and private memories are not sent.":"One moment, sir…");b.append(p);$("log").append(b);end();
+  let raw="";
+  try{
+    const input=live?ALFRED.webPrompt({question:q,memories:S.memory,now}):[
+      {role:"user",content:ALFRED.chatPrompt({memories:S.memory,plans:S.plans,now})},{role:"assistant",content:"Understood."},
+      ...past.map(m=>({role:m.role,content:m.text||"(no text)"})),{role:"user",content:q}];
+    const r=await sample(input,{cache:false,signal:busy.signal,...(live?{webSearch:true}:{}),onText:({text})=>{raw=text;const near=$("main").scrollHeight-$("main").scrollTop-$("main").clientHeight<120;b.replaceChildren();rich(b,ALFRED.visible(text));if(near)end()}});
+    const out=ALFRED.parse(r.text,!live);
+    const sources=(r.sources||[]).filter(s=>/^https?:\/\//.test(s.url)).slice(0,8).map(s=>({url:s.url,title:String(s.title||"").slice(0,160)}));
+    busy=null;
+    save("chat",{id:uid(),at:Date.now(),role:"assistant",text:(out.text||(out.proposals.length?"I need your approval, sir.":"I have no answer for that, sir."))+(r.truncated?"\n\n(The answer was cut short.)":""),proposals:out.proposals,sources});
+  }catch(e){
+    const stopped=busy?.signal.aborted;busy=null;
+    const part=ALFRED.visible(raw).trim();
+    if(part)save("chat",{id:uid(),at:Date.now(),role:"assistant",text:part+"\n\n(Stopped early.)",proposals:[],sources:[]});
+    else{await kept;await drop("chat",mine.id);$("msg").value=q;grow()}
+    if(!stopped)note(WHY[e?.code]||"ALFRED could not answer. Try again.");
+  }
+  setWeb(false);$("send").textContent="Send";draw("chat");end();
+}
+const grow=()=>{const m=$("msg");m.style.height="auto";m.style.height=Math.min(m.scrollHeight+2,130)+"px"};$("msg").oninput=grow;
+$("msg").onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&matchMedia("(pointer:fine)").matches){e.preventDefault();if(!busy)ask($("msg").value.trim())}};
+$("f-msg").onsubmit=e=>{e.preventDefault();busy?busy.abort():ask($("msg").value.trim())};
+$("f-plan").onsubmit=e=>{e.preventDefault();const t=$("newplan").value.trim();if(t&&ready){save("plans",{id:uid(),at:Date.now(),title:t,done:false,steps:[]});$("newplan").value=""}};
+$("f-mem").onsubmit=e=>{e.preventDefault();const t=$("newmem").value.trim();if(t&&ready){save("memory",{id:uid(),at:Date.now(),text:t,interest:$("newint").checked});$("newmem").value="";$("newint").checked=false}};
+$("clear").replaceWith(del(async()=>{try{if(db){const all=await db.collection(path("chat")).get();for(const d of all.docs)await db.doc(path("chat",d.id)).delete()}S.chat=[];draw("chat");tab("talk")}catch{note("The chat could not be fully cleared. Try again.")}},"Clear chat"));
+[["Plan my training week","Plan my training week. Ask me what you need first."],["Martial arts drill","Give me a 15-minute solo martial arts drill. Ask my style and level first."],["Quick recipe","Suggest a quick high-protein meal. Ask what I have."],["Draft an email","Help me draft an email. Ask who it is for and what I want."],["News for me","Pick today's news for me."],["Weather",null]]
+  .forEach(([t,q])=>$("chips").append(btn(t,()=>{if(q)return ask(q);$("msg").value="Weather today in ";$("msg").focus()})));
+window.claude?.hot?.snapshot?.(()=>({msg:$("msg").value}));window.claude?.hot?.ready?.(d=>{if(d?.msg&&!$("msg").value){$("msg").value=d.msg;grow()}});
+
+async function start(){
+  const use=n=>Promise.resolve(window.claude?.use?.(n)).catch(()=>null)||null;
+  use("sample").then(async s=>{sample=s||null;if(!s){note("ALFRED can only talk when this page is open in Claude and you are signed in.");return}
+    try{canWeb=!!(await s.limits()).webSearch}catch{}$("web").hidden=!canWeb;$("send").disabled=!ready});
+  const slow=setTimeout(()=>{if(!ready)note("Still opening your saved things. Check your connection.")},10000);
+  try{
+    const[d,u]=await Promise.all([use("db"),use("user")]),id=d&&u?await u.id():null;
+    if(d&&id){
+      root="data/users/"+id;
+      const rows=s=>s.docs.map(x=>({id:x.id,...x.data()}));
+      const[c,p,m]=await Promise.all([d.collection(path("chat")).orderBy("at","desc").limit(60).get(),d.collection(path("plans")).get(),d.collection(path("memory")).get()]);
+      S.chat=rows(c).reverse();S.plans=rows(p);S.memory=rows(m);db=d;note();
+    }else note("Saving is off here. Anything you add is lost when you close this page.");
+    ready=true;
+  }catch{note("Your saved things could not be opened. Close ALFRED and open him again.")}
+  clearTimeout(slow);$("send").disabled=!ready||!sample;["chat","plans","memory"].forEach(draw);if(S.chat.length)end();
+}
+start();
+}
+</script>
+</body></html>

@@ -37,6 +37,7 @@ class AssistantTests(unittest.TestCase):
         self.alfred.handle("/remember topic security")
         self.assertIn("security", self.alfred.handle("/memory").text)
         self.alfred.handle("/forget topic")
+        self.alfred.handle("yes")
         self.assertEqual(self.alfred.handle("/recall topic").text, "No such memory.")
 
     def test_tasks(self):
@@ -64,7 +65,9 @@ class AssistantTests(unittest.TestCase):
         model.ask.return_value = "/forget private"
         assistant = Alfred(self.store, model)
         self.assertEqual(assistant.handle("/ask plan a project").text, "/forget private")
-        model.ask.assert_called_once_with("plan a project")
+        model.ask.assert_called_once()
+        self.assertEqual(model.ask.call_args.args, ("plan a project",))
+        self.assertNotIn("local-only", str(model.ask.call_args))
         self.assertEqual(self.store.recall("private"), "local-only")
 
     def test_model_failure_is_reported(self):
@@ -86,10 +89,13 @@ class ModelTests(unittest.TestCase):
         response = opener.return_value.open.return_value.__enter__.return_value
         response.read.return_value = json.dumps({"choices": [{"message": {"content": "answer"}}]}).encode()
         model = ChatModel("https://example.com/v1/chat/completions", "test", "fake-secret")
-        self.assertEqual(model.ask("question"), "answer")
+        history = [{"role": "user", "content": "a"}, {"role": "assistant", "content": "b"}]
+        self.assertEqual(model.ask("question", system="rules", history=history), "answer")
         request = opener.return_value.open.call_args.args[0]
         body = json.loads(request.data)
-        self.assertEqual(body["messages"][-1]["content"], "question")
+        self.assertEqual(body["messages"], [
+            {"role": "system", "content": "rules"}, *history, {"role": "user", "content": "question"},
+        ])
         self.assertEqual(request.get_header("Authorization"), "Bearer fake-secret")
         self.assertNotIn("fake-secret", repr(model))
 
@@ -97,7 +103,7 @@ class ModelTests(unittest.TestCase):
     def test_network_failure(self, opener):
         opener.return_value.open.side_effect = URLError("private provider details")
         with self.assertRaisesRegex(ModelError, "Model request failed"):
-            ChatModel("https://example.com/v1/chat/completions", "test").ask("question")
+            ChatModel("https://example.com/v1/chat/completions", "test").ask("question", system="rules")
 
 
 class CliTests(unittest.TestCase):

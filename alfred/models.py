@@ -1,6 +1,8 @@
 """Opt-in text-only model transport for chat-completions-compatible endpoints."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
+from http.client import HTTPException
 import json
 import os
 from typing import Protocol
@@ -8,13 +10,15 @@ from urllib.error import URLError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+MAX_TIMEOUT = 600
+
 
 class ModelError(Exception):
     """A model could not be configured or contacted."""
 
 
 class Model(Protocol):
-    def ask(self, prompt: str) -> str: ...
+    def ask(self, prompt: str, *, system: str, history: Sequence[dict[str, str]] = ()) -> str: ...
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -39,24 +43,27 @@ class ChatModel:
             raise ModelError("Set a full HTTPS chat/completions URL (HTTP only for loopback).")
         if not self.model.strip():
             raise ModelError("Set ALFRED_MODEL to your provider's model name.")
+        if not 1 <= self.timeout <= MAX_TIMEOUT:
+            raise ModelError(f"ALFRED_TIMEOUT must be 1 to {MAX_TIMEOUT} seconds.")
 
     @classmethod
     def from_env(cls):
+        timeout = os.environ.get("ALFRED_TIMEOUT", "30")
+        if not (timeout.isascii() and timeout.isdigit() and len(timeout) <= 4):
+            raise ModelError(f"ALFRED_TIMEOUT must be 1 to {MAX_TIMEOUT} seconds.")
         return cls(
             endpoint=os.environ.get("ALFRED_LLM_ENDPOINT", ""),
             model=os.environ.get("ALFRED_MODEL", ""),
             api_key=os.environ.get("ALFRED_API_KEY", ""),
+            timeout=int(timeout),
         )
 
-    def ask(self, prompt: str) -> str:
+    def ask(self, prompt: str, *, system: str, history: Sequence[dict[str, str]] = ()) -> str:
         body = json.dumps({
             "model": self.model,
             "messages": [
-                {"role": "system", "content": (
-                    "You are ALFRED, a concise, helpful personal assistant. "
-                    "You can provide text advice and planning only. "
-                    "Never claim to have executed an action or accessed private data."
-                )},
+                {"role": "system", "content": system},
+                *history,
                 {"role": "user", "content": prompt},
             ],
             "stream": False,
@@ -74,6 +81,6 @@ class ChatModel:
             if not isinstance(result, str) or not result.strip():
                 raise ModelError("The model returned no usable text.")
             return result.strip()
-        except (URLError, OSError, ValueError, KeyError, IndexError, TypeError) as exc:
+        except (URLError, HTTPException, OSError, ValueError, KeyError, IndexError, TypeError, RecursionError) as exc:
             # Do not expose API credentials, prompts or provider response bodies.
             raise ModelError("Model request failed. Check endpoint, model, key and network.") from exc
