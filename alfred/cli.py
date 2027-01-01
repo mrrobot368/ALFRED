@@ -25,7 +25,7 @@ def safe_terminal(text: str) -> str:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="alfred", description="Local-first personal assistant")
     parser.add_argument("--version", action="version", version=__version__)
-    parser.add_argument("--db", type=Path, default=Path(os.getenv("ALFRED_DB", str(Path.home() / ".alfred" / "alfred.sqlite3"))))
+    parser.add_argument("--db", type=Path, default=os.getenv("ALFRED_DB") or None)
     parser.add_argument("--enable-llm", action="store_true", help="Allow /ask and /plan to send prompts to a configured model")
     parser.add_argument("--allow-remote-model", action="store_true", help="Permit an explicitly configured remote HTTPS model")
     parser.add_argument("--allow-remote-context", action="store_true", help="Also allow shared memory, title and opted-in history for remote model")
@@ -47,11 +47,11 @@ def main(argv=None) -> int:
         parser.error("--allow-remote-context needs --allow-remote-model")
     try:
         model = ChatModel.from_env(allow_remote=args.allow_remote_model) if args.enable_llm else None
-        store = Store(args.db)
+        store = Store(args.db if args.db is not None else Path.home() / ".alfred" / "alfred.sqlite3")
     except ModelError as exc:
         print(safe_terminal(str(exc)), file=sys.stderr)
         return 1
-    except (OSError, sqlite3.Error, ValueError):
+    except (OSError, sqlite3.Error, ValueError, RuntimeError):
         print("ALFRED could not initialize. Check your database path and model configuration.", file=sys.stderr)
         return 1
     try:
