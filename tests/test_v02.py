@@ -338,7 +338,7 @@ class ModelConfigTests(unittest.TestCase):
         response = opener.return_value.open.return_value.__enter__.return_value
         response.read.side_effect = IncompleteRead(b"")
         with self.assertRaises(ModelError):
-            ChatModel("https://example.com/v1/chat/completions", "m").ask("q", system="s")
+            ChatModel("https://example.com/v1/chat/completions", "m", allow_remote=True).ask("q", system="s")
 
 
 class ReleaseTests(unittest.TestCase):

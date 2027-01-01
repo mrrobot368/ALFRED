@@ -2,11 +2,34 @@
 
 **Adaptive Learning Framework for Reasoning, Execution and Decision-making**
 
-An open-source, local-first personal AI assistant inspired by the idea of an intelligent digital butler. The long-term goal is to build a modular system for reasoning, voice, contextual memory, task execution and secure automation.
+*Your digital butler. Your data. Your decisions.*
 
-**Version 0.3.0 — permissions and first skills**
+![Python](https://img.shields.io/badge/Python-3.11%2B-3572A5)
+![License](https://img.shields.io/badge/license-MIT-1C8B77)
+![Stage](https://img.shields.io/badge/stage-early%20prototype-607D8B)
 
-This version is a working text-based assistant, not a fully autonomous AI. It supports offline commands and optional text-only AI reasoning through a compatible model endpoint. No API key is needed. Only `/weather`, `/recipe`, `/ask` and `/plan` use the network.
+ALFRED is an original, open-source, local-first personal assistant. Its mission is to combine helpful reasoning with user-controlled memory, transparent permissions and automation that never silently outruns your consent. Built for individuals who want to own their assistant rather than delegate trust to it.
+
+**Version 0.4.0 — security-first model foundation (development)**
+
+This is a working text assistant, not yet an autonomous agent or trained model. The Python core runs without third-party runtime dependencies.
+
+## Privacy by design
+
+| Mode | Models | Online skills |
+| --- | --- | --- |
+| Default | Disabled | Explicit weather and recipe lookups |
+| `--offline` | Disabled | Blocked |
+| `--enable-llm --local-only` | Explicitly configured loopback model | Blocked |
+| `--enable-llm` | Loopback model only | Explicit lookups |
+| `--enable-llm --allow-remote-model` | Configured HTTPS model; no saved context by default | Explicit lookups |
+
+- Remote AI requires separate startup permission; it never silently replaces a local model.
+- Remote context requires a second, distinct opt-in. A model cannot grant itself permission.
+- Model requests reject redirects and bypass environment HTTP proxies. Only a literal loopback address is allowed for local models; `localhost` is normalized to IPv4 loopback.
+- Optional `--audit` records timestamps, action categories and outcomes in local SQLite, never prompts, answers, memory values, task titles, API keys or endpoint URLs. It retains the last 500 events; `/audit` shows the newest 20.
+- These controls govern ALFRED's own requests, not the operating system or model server. A local server may itself make external requests; use a trusted installation and OS network controls if necessary.
+- Databases are not encrypted. See the [threat model](docs/THREAT_MODEL.md) and [security policy](SECURITY.md).
 
 ## What works today
 
@@ -14,7 +37,9 @@ This version is a working text-based assistant, not a fully autonomous AI. It su
 - Explicit, persistent memory stored locally in SQLite.
 - Task creation, listing and completion.
 - Local time and a personal greeting.
-- Optional AI-generated answers, with no model-controlled tools.
+- Optional AI-generated answers via a compatible endpoint, including an Ollama configuration preset; no model-controlled tools.
+- Explicit offline, local-only and remote-model modes.
+- Optional metadata-only security audit log and a privacy status command.
 - Structured plans that you can save as tasks.
 - Permission rules: ALFRED asks before it deletes, and before any future spending or sending.
 - Weather and recipes from free online services.
@@ -30,7 +55,7 @@ Install Python 3.11 or newer, then:
 ```sh
 git clone https://github.com/mrrobot368/ALFRED.git
 cd ALFRED
-python -m alfred
+python -m alfred --offline
 ```
 
 On systems that use `python3`, substitute that command. There are no third-party runtime dependencies.
@@ -69,6 +94,9 @@ ALFRED > #1 [ ] Design the next module
 | `/recipe NAME` | Find a recipe by dish or main ingredient |
 | `/recipe random` | Show a random recipe |
 | `/permissions` | Show what ALFRED must ask you about |
+| `/privacy` | Show active privacy and network policy |
+| `/audit` | Show recent local security events (if recorded) |
+| `/audit clear` | Clear security events after approval |
 | `/ask QUESTION` | Ask an explicitly enabled model |
 | `/plan GOAL` | Ask the model for a step-by-step plan |
 | `/plan show` | Show the last plan in this session |
@@ -113,36 +141,47 @@ By default, data stays in `~/.alfred/alfred.sqlite3`. Use `--db PATH` or set `AL
 
 ## Optional AI model
 
-ALFRED supports endpoints implementing the chat-completions JSON interface. Configure a running local model or a provider that you have authorized. This is not a model bundled with the project.
+### Local-first: Ollama or a compatible local server
 
-Set these environment variables in your shell (example for Bash/Zsh, with placeholder values):
+Install [Ollama](https://ollama.com/) separately, download a model appropriate for your machine, and keep its server running locally. In Bash/Zsh:
 
 ```sh
-export ALFRED_LLM_ENDPOINT="https://your-provider.example/v1/chat/completions"
-export ALFRED_MODEL="your-model-name"
-# If your provider requires a key, enter it without shell history:
-read -rs ALFRED_API_KEY
-export ALFRED_API_KEY
-python -m alfred --enable-llm
+export ALFRED_PROVIDER=ollama
+export ALFRED_MODEL="your-installed-model-name"
+python -m alfred --enable-llm --local-only --audit
 ```
 
-For a trusted local server, the endpoint may use HTTP on loopback, for example `http://127.0.0.1:8080/v1/chat/completions`. Start and configure that server separately. On PowerShell, use `$env:ALFRED_MODEL = "your-model-name"` and equivalent environment assignments; obtain keys securely rather than placing them in source.
+Then try `/privacy`, `/ask What can you help me with?`, or `/plan Organise my week`. The preset uses Ollama's OpenAI-compatible endpoint on IPv4 loopback (port 11434). There is no automatic model installation or download. The model must already be installed. The transport is tested against a real loopback test server; the new preset has not yet been exercised against a live Ollama model.
 
-Local models can be slow. Set `ALFRED_TIMEOUT` to wait longer than the default 30 seconds, up to 600.
+To use another chat-completions-compatible local server, set `ALFRED_PROVIDER=compatible`, `ALFRED_LLM_ENDPOINT=http://127.0.0.1:8080/v1/chat/completions`, and the appropriate `ALFRED_MODEL`. Start the server separately. Use an explicit IPv6 loopback address if needed.
+
+### Remote models: deliberate opt-in
+
+```sh
+export ALFRED_PROVIDER=compatible
+export ALFRED_LLM_ENDPOINT="https://your-provider.example/v1/chat/completions"
+export ALFRED_MODEL="your-model-name"
+# Only if needed, enter the key without shell history:
+read -rs ALFRED_API_KEY
+export ALFRED_API_KEY
+python -m alfred --enable-llm --allow-remote-model
+```
+
+With PowerShell use `$env:ALFRED_MODEL = "your-model-name"` and equivalent environment assignments. Never commit API keys; do not reuse a cloud API key for an untrusted local server. Remote services may charge separately and retain data. Hosted-provider compatibility still needs live validation. ALFRED does not automatically fall back from local to remote. The timeout is configurable using `ALFRED_TIMEOUT` (1–600 seconds; default 30).
 
 ### What is sent to the model
 
-Only `/ask` and `/plan` contact the configured model. Do not include or share private data unless you accept the provider's data policies. Each request contains:
+- The explicit question or goal, task-specific instructions and tone go to the configured endpoint.
+- For local models, the title and memories explicitly shared with `/memory share KEY` are eligible. Session history is off by default; enable it with `/context on`.
+- For remote models, title, shared memories and history are **blocked by default**, even if shared in an earlier session. Add `--allow-remote-context` alongside `--allow-remote-model` only after reviewing and accepting what will be sent; memory sharing and history opt-ins still apply.
+- Local tasks and unshared memories are not automatically attached. Plan text is not saved unless you type `/plan save`. Model output is never executed.
+- Turning off context, changing or unsharing a previously shared memory clears session history in that instance. Restart other running instances after changing sharing permissions. Previously sent data cannot be recalled from a provider.
 
-- your question or goal, and ALFRED's instructions with your title and tone;
-- memories you shared with `/memory share KEY`. Changing or forgetting a memory ends its sharing;
-- for `/ask` only, recent questions and answers if you turned on `/context on`. This history is held in RAM, is never written to disk, and is cleared when you turn it off, exit, or stop sharing a memory.
-
-Tasks and unshared memories are never attached. Plans are only text until you type `/plan save`, which must be in the same session. Remote services may charge separately. The automated tests mock the model. Version 0.2 was also run by hand against a local Qwen2.5 3B model served by `llama-cpp-python`; hosted providers have not yet been validated. Weather and recipes were checked against the live services for version 0.3. Small models can give wrong answers, so check important facts.
+Use `/privacy` and `/context` to check the policy. Never type secrets into a prompt. Read the [threat model](docs/THREAT_MODEL.md) for limits.
 
 ## Phone app
 
-[`web/`](web/README.md) holds a separate, phone-friendly ALFRED that runs as an artifact inside Claude. It keeps its own plans and memories, and does not share data with the Python version.
+[`web/`](web/README.md) holds a separate, phone-friendly ALFRED that runs as an artifact inside Claude. It keeps its own plans and memories, and does not share data with the Python version. The new CLI privacy modes and audit log do **not** govern that separate Claude artifact.
 
 ## Project structure
 
@@ -177,9 +216,14 @@ python -m alfred --version
 The CI workflow runs the suite across Windows, macOS and Linux with Python 3.11–3.13. Local testing does not guarantee all CI environments have passed.
 
 - [Architecture](docs/ARCHITECTURE.md)
+- [Threat model](docs/THREAT_MODEL.md)
 - [Roadmap](docs/ROADMAP.md)
 - [Contributing](CONTRIBUTING.md)
 - [Security policy](SECURITY.md)
+
+## Project direction
+
+ALFRED takes high-level architectural inspiration from the local-first, composable approach documented by [OpenJarvis](https://github.com/open-jarvis/OpenJarvis). ALFRED is independently implemented and is not a fork, replacement or affiliated project. Its distinguishing priority is explicit control over model destinations, context and future tool execution. Our [roadmap](docs/ROADMAP.md) separates verified functionality from planned capability.
 
 Contributions and ideas are welcome. Start an issue or a focused pull request.
 

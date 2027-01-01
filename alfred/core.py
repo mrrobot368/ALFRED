@@ -7,7 +7,7 @@ import re
 
 from . import permissions, recipes, weather
 from .context import Conversation, system_prompt
-from .models import Model, ModelError
+from .models import ChatModel, Model, ModelError
 from .permissions import Action, Request
 from .planning import INSTRUCTIONS, Plan, parse_plan
 from .settings import DEFAULTS, Settings
@@ -37,6 +37,9 @@ HELP = """Commands:
   /settings               List settings (title, tone, turns, city, units)
   /settings NAME VALUE    Change a setting (VALUE "default" resets it)
   /permissions            Show what ALFRED must ask you about
+  /privacy                Explain network, context and audit settings
+  /audit                  Show recent metadata-only audit events
+  /audit clear            Delete the audit log (asks first)
   /exit                   End the session"""
 
 KEY = re.compile(r"[a-zA-Z0-9_.-]{1,64}")
@@ -50,13 +53,59 @@ class Reply:
 
 
 class Alfred:
-    def __init__(self, store: Store, model: Model | None = None):
+    def __init__(self, store: Store, model: Model | None = None, *, offline=False, local_only=False, remote_context=False, audit=False):
         self.store = store
         self.model = model
+        self.offline = offline
+        self.local_only = local_only or offline
+        self.audit_enabled = audit
+        self.remote = isinstance(model, ChatModel) and model.is_remote
+        self.context_allowed = not self.remote or remote_context
+        self.model_blocked = offline or (local_only and self.remote)
         self.settings = Settings(store)
         self.conversation = Conversation()
         self.plan: Plan | None = None
         self.pending: Request | None = None
+
+    def network_status(self) -> str:
+        if self.offline:
+            return "Offline — all network requests blocked"
+        if self.local_only:
+            return "Local-only — remote network requests blocked; " + (
+                "local AI enabled" if self.model is not None and not self.model_blocked else "AI disabled"
+            )
+        if self.model is None:
+            return "AI disabled; explicit weather and recipe lookups available"
+        return ("Remote" if self.remote else "Local") + " AI enabled; explicit online lookups available"
+
+    def _audit(self, event: str, outcome: str):
+        if self.audit_enabled:
+            self.store.audit(event, outcome)
+
+    def _privacy(self) -> Reply:
+        mode = "none" if self.model is None or self.model_blocked else ("remote" if self.remote else "local")
+        context = "blocked" if not self.context_allowed or mode == "none" else "eligible with opt-in"
+        return Reply(
+            f"{self.network_status()}\n"
+            f"Model: {mode}" + (f" ({self.model.provider})" if mode != "none" and isinstance(self.model, ChatModel) else "") + "\n"
+            f"Shared memory, title and session history: {context}\n"
+            "Only explicit prompts and tone are sent when context is blocked. "
+            "Tasks are not automatically sent.\n"
+            f"Local audit recording: {'on' if self.audit_enabled else 'off'} (metadata only; 500 events maximum)\n"
+            "Local SQLite data is not encrypted. ALFRED never executes model output."
+        )
+
+    def _clear_audit(self) -> str:
+        self.store.clear_audit()
+        return "Audit log cleared."
+
+    def _audit_command(self, arg: str) -> Reply:
+        if arg == "clear":
+            return self._request(Action.DELETE, "Clear the local audit log?", self._clear_audit)
+        if arg:
+            return self.invalid("Usage: /audit | /audit clear")
+        rows = self.store.audit_entries()
+        return Reply("\n".join(f"{r['occurred_at']} {r['event']} {r['outcome']}" for r in rows) or "No audit events.")
 
     def greeting(self) -> str:
         return f"Hello{self.settings.address()}, how can I help you?"
@@ -83,7 +132,12 @@ class Alfred:
         if pending is None:
             return self._route(text)
         if text.casefold() in {"yes", "y"}:
-            return Reply(pending.run())
+            result = pending.run()
+            # Audit clearing deliberately leaves the log empty.
+            if pending.run != self._clear_audit:
+                self._audit("delete", "success")
+            return Reply(result)
+        self._audit("delete", "cancelled")
         if not text.startswith("/"):
             return Reply("Cancelled. Nothing was done.")
         reply = self._route(text)
@@ -100,7 +154,7 @@ class Alfred:
         cmd, arg = cmd.lower(), arg.strip()
         if not cmd.startswith("/"):
             return Reply("I am in command mode. Type /help, or use /ask with a configured AI model.")
-        if cmd in {"/help", "/exit", "/time", "/permissions"} and arg:
+        if cmd in {"/help", "/exit", "/time", "/permissions", "/privacy"} and arg:
             return self.invalid(f"Usage: {cmd}")
         if cmd == "/help":
             return Reply(HELP)
@@ -146,6 +200,10 @@ class Alfred:
             return self.invalid("Usage: /task add TITLE | /task list | /task done ID")
         if cmd == "/permissions":
             return Reply(permissions.describe())
+        if cmd == "/privacy":
+            return self._privacy()
+        if cmd == "/audit":
+            return self._audit_command(arg)
         if cmd == "/weather":
             city = arg or self.settings.get("city")
             if city == "none":
@@ -158,17 +216,21 @@ class Alfred:
         if cmd == "/ask":
             if not arg:
                 return self.invalid("Usage: /ask QUESTION")
-            if self.model is None:
+            if self.model_blocked or self.model is None:
+                self._audit("model_ask", "blocked")
                 return self.invalid("AI model disabled. See README for opt-in configuration.")
             turns = int(self.settings.get("turns"))
-            history = self.conversation.messages(turns) if self.conversation.enabled else []
+            history = self.conversation.messages(turns) if self.context_allowed and self.conversation.enabled else []
             try:
                 answer = self.model.ask(
-                    arg, system=system_prompt(self.settings, self.store), history=history
+                    arg, system=system_prompt(self.settings, self.store, include_context=self.context_allowed), history=history
                 )
             except ModelError as exc:
+                self._audit("model_ask", "failed")
                 return self.invalid(str(exc))
-            self.conversation.add(arg, answer, turns)
+            self._audit("model_ask", "success")
+            if self.context_allowed:
+                self.conversation.add(arg, answer, turns)
             return Reply(answer)
         if cmd == "/plan":
             return self._plan(arg)
@@ -179,10 +241,16 @@ class Alfred:
         return self.invalid("Unknown command. Type /help.")
 
     def _lookup(self, run: Callable[[], str]) -> Reply:
+        if self.local_only:
+            self._audit("online_lookup", "blocked")
+            return self.invalid("Network lookups are blocked by the selected privacy mode.")
         try:
-            return self._request(Action.LOOKUP, "Look this up online?", run)
+            result = self._request(Action.LOOKUP, "Look this up online?", run)
         except LookupFailed as exc:
+            self._audit("online_lookup", "failed")
             return self.invalid(str(exc))
+        self._audit("online_lookup", "success")
+        return result
 
     def _forget(self, key: str) -> str:
         if self._is_shared(key):
@@ -205,7 +273,7 @@ class Alfred:
             return self.invalid("Usage: /memory | /memory share KEY | /memory unshare KEY")
         if action == "share":
             if self.store.share(key):
-                return Reply(f"Shared: {key}. It will be sent to the AI model with /ask and /plan.")
+                return Reply(f"Shared: {key}. It can be sent with /ask and /plan unless context is blocked by privacy policy.")
             return Reply("No such memory.")
         if self.store.unshare(key):
             # Earlier answers may repeat the value, so they must not be sent again.
@@ -224,14 +292,17 @@ class Alfred:
             ids = self.store.add_tasks([step.title for step in self.plan.steps])
             self.plan = None  # A second save would duplicate the tasks.
             return Reply("Plan saved as tasks: " + ", ".join(f"#{task_id}" for task_id in ids))
-        if self.model is None:
+        if self.model_blocked or self.model is None:
+            self._audit("model_plan", "blocked")
             return self.invalid("AI model disabled. See README for opt-in configuration.")
         try:
             self.plan = parse_plan(
-                self.model.ask(arg, system=system_prompt(self.settings, self.store, INSTRUCTIONS))
+                self.model.ask(arg, system=system_prompt(self.settings, self.store, INSTRUCTIONS, include_context=self.context_allowed))
             )
         except ModelError as exc:
+            self._audit("model_plan", "failed")
             return self.invalid(str(exc))
+        self._audit("model_plan", "success")
         return Reply(self.plan.render() + "\nNothing is saved yet. In this session, /plan save adds the steps as tasks.")
 
     def _context(self, arg: str) -> Reply:
@@ -240,9 +311,11 @@ class Alfred:
             state = "on" if self.conversation.enabled else "off"
             return Reply(
                 f"Session history: {state} ({len(self.conversation)} turns held, never saved to disk)\n"
-                f"Shared memories: {shared}"
+                f"Shared memories: {shared}" + (" (blocked from remote model)" if not self.context_allowed else "")
             )
         if arg == "on":
+            if not self.context_allowed:
+                return self.invalid("Remote conversation context is blocked. Explicitly enable --allow-remote-context at startup.")
             self.conversation.enabled = True
             return Reply("Session history on. Recent /ask questions and answers will be sent with the next /ask.")
         if arg == "off":

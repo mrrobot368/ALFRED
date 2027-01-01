@@ -1,47 +1,51 @@
-# Architecture
+# ALFRED architecture
 
-ALFRED is deliberately split into small components that can be independently tested and replaced.
+ALFRED is an independently implemented, local-first assistant. Its defining boundary is between reasoning (untrusted text) and execution (explicit, user-directed commands).
 
 ```mermaid
 flowchart TD
-    U[User] --> CLI[CLI]
+    U[User] --> CLI[CLI: runtime privacy mode]
     CLI --> C[Explicit command router]
-    C --> S[SQLite storage]
-    S --> M[Memory]
-    S --> T[Tasks]
-    S --> P[Settings]
-    C --> X[Context builder]
-    M -->|Shared keys only| X
-    P --> X
-    X -->|Only /ask and /plan with opt-in| L[Text-only model adapter]
-    L --> E[Configured model endpoint]
-    E --> L
-    L -->|Text only| C
-    L -->|Plan text| V[Plan validator]
+    C --> S[(Local SQLite)]
+    S --> M[Memory and tasks]
+    S --> A[Optional metadata audit]
+    C --> P{Privacy gate}
+    P -->|Explicit local AI opt-in| L[Loopback model adapter]
+    P -->|Remote opt-in| R[HTTPS model adapter]
+    M -->|Shared values only; remote context opt-in| X[Context builder]
+    X --> L
+    X --> R
+    L -->|Untrusted text| V[Text or validated plan]
+    R -->|Untrusted text| V
     V --> C
-    C --> A{Permission rules}
-    A -->|Lookup allowed| W[Weather and recipe skills]
-    A -->|Delete: after user types yes| S
+    P -->|Online skills permitted| W[Fixed-host weather and recipe lookups]
+    C --> T{Action permission}
+    T -->|Confirmed deletion| S
     W --> C
     C --> CLI
 ```
 
-## Boundaries
+The CLI disables models unless explicitly enabled; `--offline` blocks all in-process network routes, and `--local-only` permits configured loopback models while blocking public lookups. Remote model requests require a second startup flag. Remote context requires yet another flag. A loopback endpoint is not proof that its server runs a local model; users must trust and configure that server.
 
-- The CLI accepts interactive text or a single explicit command.
-- The core routes only recognized commands. There is no shell execution, arbitrary code evaluation, filesystem browsing or unapproved external action.
-- Storage records only memories, tasks, settings and sharing permissions requested by the user. Model output is never written to storage or used as a command automatically. `/plan save` stores a validated plan's step titles as tasks when the user types it.
-- Model integration is disabled by default. Each request holds the explicit prompt, the system instructions with the user's persona settings, and memories the user has shared. `/ask` adds session history only when the user turns it on. HTTPS is required except for loopback; redirects are rejected.
-- Sharing permission covers one exact value: changing or forgetting a memory revokes it. Revoking also clears session history, because earlier answers may repeat the value.
-- `permissions.py` decides which actions need approval. Anything not explicitly allowed needs it, so a new action type is safe by default. A new skill must pass its actions through `Alfred._request`.
-- An approval covers one action and only the next user input. Model output is never read as an answer.
-- Weather and recipe lookups use fixed HTTPS hosts with a timeout and size limit, and reject redirects. Replies are untrusted text.
-- Session history lives in RAM, is limited by turns and size, and is never written to disk.
-- Plan replies are untrusted. They are parsed as JSON with strict types, step counts and lengths, and rejected if they do not fit.
-- The v0.2 tables are additions, so a v0.1 database opens without conversion and v0.1 can still open it.
-- The local database is plaintext and designed for one trusted user. It is not a hardened secrets store, multi-user service or encrypted vault.
-- No background service or schedule is running. Task tracking is not an automatic reminder or execution service.
+## Modules and trust boundaries
+
+| Module | Responsibility |
+| --- | --- |
+| `cli.py` | Runtime flags; safe terminal display |
+| `core.py` | Explicit command router and privacy/approval gates |
+| `models.py` | Bounded HTTPS or loopback transport; no redirects or environment proxies |
+| `context.py` | Opt-in memories, persona and bounded RAM-only history |
+| `planning.py` | Strictly validated plan data, not executable instructions |
+| `permissions.py` | Default-deny approval rules for new action types |
+| `storage.py` | SQLite state, schema migration and optional bounded metadata audit |
+| `web.py` | Fixed-host bounded network lookup helper |
+
+The model cannot invoke tools, revise permissions, initiate spending, send messages or execute shell commands. Plans are saved only when the user explicitly requests it. The audit trail is limited to coarse categories and outcomes; it is not a tamper-proof log.
+
+Storage is plaintext, not a secrets vault. The existing settings migration remains in place. The new audit table is additive; backups are still recommended before upgrading.
 
 ## Extension strategy
 
-Define small, typed module interfaces and test each boundary. Future tools should expose validated parameters, permission checks, previews, bounded execution, logs and explicit approvals for consequential changes. Do not grant a model direct shell, account or system access.
+Future tools must expose typed inputs, validated and bounded execution, least privilege, clear previews, explicit approval for consequential actions, local audit metadata, and revocation. Add policies before enabling new integrations. Do not attach raw agent output directly to a command runner.
+
+High-level local-first and modularity concepts are informed by [OpenJarvis](https://github.com/open-jarvis/OpenJarvis); no OpenJarvis code is included. See the [threat model](THREAT_MODEL.md) for known limits.
