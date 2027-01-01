@@ -109,6 +109,8 @@ Exit codes: 0 for success, 1 for initialization/storage errors, 2 for invalid or
 
 By default, data stays in `~/.alfred/alfred.sqlite3`. Use `--db PATH` or set `ALFRED_DB` to choose another location. The database is not encrypted; do not save secrets. It is never uploaded by ALFRED. Only store data on a trusted device.
 
+**Upgrading from the settings/persona branch (PR #1):** ALFRED automatically migrates the old settings table on startup, preserving saved memory, tasks and settings. Known legacy personas map to the closest v0.3 tone; an existing tone takes precedence. The old custom assistant name stays stored but is not used by v0.3. Back up your database before upgrading: the old settings branch cannot read the migrated settings table.
+
 ## Optional AI model
 
 ALFRED supports endpoints implementing the chat-completions JSON interface. Configure a running local model or a provider that you have authorized. This is not a model bundled with the project.
