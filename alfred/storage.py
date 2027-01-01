@@ -36,10 +36,35 @@ class Store:
                 key TEXT PRIMARY KEY, value TEXT NOT NULL
             );
         """)
+        self._migrate_settings()
         self._drop_stale_shares()
 
     def close(self):
         self.db.close()
+
+    def _migrate_settings(self):
+        """Upgrade the settings/persona branch schema without discarding values."""
+        # Take a write lock before inspecting the schema so concurrent startups
+        # cannot both attempt the same rename. SQLite DDL is transactional here.
+        with self.db:
+            self.db.execute("BEGIN IMMEDIATE")
+            columns = {row["name"] for row in self.db.execute("PRAGMA table_info(settings)")}
+            if "key" not in columns or "name" in columns:
+                return
+
+            self.db.execute('ALTER TABLE settings RENAME COLUMN "key" TO name')
+            # Retain legacy name and persona rows, and translate known personas
+            # into v0.3 tones only if an explicit tone was not already saved.
+            self.db.execute("""
+                INSERT OR IGNORE INTO settings(name, value)
+                SELECT 'tone', CASE value
+                    WHEN 'butler' THEN 'formal'
+                    WHEN 'friendly' THEN 'friendly'
+                    WHEN 'brief' THEN 'concise'
+                END
+                FROM settings
+                WHERE name = 'persona' AND value IN ('butler', 'friendly', 'brief')
+            """)
 
     def _drop_stale_shares(self):
         with self.db:
