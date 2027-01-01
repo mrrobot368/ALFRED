@@ -1,12 +1,14 @@
 # Security policy
 
-ALFRED is an early prototype intended for local development on a trusted machine. It is not production-hardened.
+ALFRED is an early, independently developed personal assistant for a trusted local computer. It is not production-hardened. See [the threat model](docs/THREAT_MODEL.md).
 
-- Never put credentials, private memory or personal databases in Git.
-- Do not treat the SQLite memory as encrypted secret storage.
-- AI access requires explicit opt-in; model text is not an executable instruction.
-- Memories marked as shared, and session history while it is on, are sent to your configured endpoint. Check `/context` before asking.
-- Review new tool capabilities and permissions before installing or enabling them.
+- Never commit credentials, private memory or personal databases.
+- SQLite is plaintext; it is not encrypted secret storage.
+- Models are disabled by default. Remote AI requires `--allow-remote-model`, and remote context requires `--allow-remote-context`. Only explicit prompts and tone are sent to a remote model without the context flag.
+- Use `--offline` to block all ALFRED network requests, or `--local-only` to permit a trusted loopback model without online skills. Neither flag isolates other processes or an external model server.
+- Model text is never an executable instruction.
+- Audit recording is opt-in with `--audit`; events contain only timestamps, categories and outcomes. The log is mutable local data, not a forensic or compliance system.
+- Inspect `/privacy` and `/context` before sending personal data. Review each future tool capability before enabling it.
 - Do not expose the prototype as a public service.
 
-If you discover a vulnerability, avoid posting sensitive details in a public issue. Use GitHub's private vulnerability reporting feature if enabled, or contact the repository maintainer privately to agree on a responsible disclosure channel. Include reproduction steps using synthetic data and omit any real secrets.
+If you discover a vulnerability, avoid posting sensitive details in a public issue. Use GitHub private vulnerability reporting if enabled, or contact the repository maintainer privately to agree on a responsible disclosure channel. Include reproduction steps with synthetic data, not real secrets.
