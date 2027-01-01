@@ -8,12 +8,13 @@
 - [x] Unit tests and setup documentation
 - [x] Multi-platform CI configuration
 
-## v0.2 — Reasoning and user context (planned)
+## v0.2 — Reasoning and user context (implemented, except hosted provider validation)
 
-- [ ] Validate real model integrations, including a local model
-- [ ] Configurable persona and settings
-- [ ] User-controlled conversation context and memory permissions
-- [ ] Structured planning, with testable model responses
+- [x] Validate a local model (Qwen2.5 3B with `llama-cpp-python`)
+- [ ] Validate hosted model providers
+- [x] Configurable persona and settings
+- [x] User-controlled conversation context and memory permissions
+- [x] Structured planning, with testable model responses
 
 ## v0.3 — Voice and interface (planned)
 

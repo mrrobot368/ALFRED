@@ -4,7 +4,10 @@ from dataclasses import dataclass
 from datetime import datetime
 import re
 
+from .context import Conversation, system_prompt
 from .models import Model, ModelError
+from .planning import INSTRUCTIONS, Plan, parse_plan
+from .settings import DEFAULTS, Settings
 from .storage import Store
 
 HELP = """Commands:
@@ -12,12 +15,20 @@ HELP = """Commands:
   /remember KEY VALUE     Save or update a memory
   /recall KEY             Read a memory
   /memory                 List saved memories
+  /memory share KEY       Let the AI model see one memory
+  /memory unshare KEY     Stop sharing a memory
   /forget KEY             Remove a memory
-  /task add TITLE          Add a task
-  /task list               List tasks
-  /task done ID            Mark a task complete
+  /task add TITLE         Add a task
+  /task list              List tasks
+  /task done ID           Mark a task complete
   /time                   Show local date and time
-  /ask QUESTION            Ask an explicitly enabled AI model
+  /ask QUESTION           Ask an explicitly enabled AI model
+  /plan GOAL              Ask the model for a step-by-step plan
+  /plan show | save       Show the last plan, or save its steps as tasks
+  /context                Show what the model can see
+  /context on|off|clear   Follow-up questions for this session only
+  /settings               List settings (title, tone, turns)
+  /settings NAME VALUE    Change a setting (VALUE "default" resets it)
   /exit                   End the session"""
 
 KEY = re.compile(r"[a-zA-Z0-9_.-]{1,64}")
@@ -34,6 +45,16 @@ class Alfred:
     def __init__(self, store: Store, model: Model | None = None):
         self.store = store
         self.model = model
+        self.settings = Settings(store)
+        self.conversation = Conversation()
+        self.plan: Plan | None = None
+
+    def greeting(self) -> str:
+        return f"Hello{self.settings.address()}, how can I help you?"
+
+    def farewell(self) -> str:
+        address = self.settings.address()
+        return f"Goodbye,{address}." if address else "Goodbye."
 
     @staticmethod
     def invalid(message):
@@ -46,17 +67,17 @@ class Alfred:
         if not text:
             return Reply("At your service. Type /help for commands.")
         if text.casefold() in {"hi", "hello", "hey alfred", "hey buddy wake"}:
-            return Reply("Hello sir, how can I help you?")
+            return Reply(self.greeting())
         cmd, _, arg = text.partition(" ")
         cmd, arg = cmd.lower(), arg.strip()
         if not cmd.startswith("/"):
             return Reply("I am in command mode. Type /help, or use /ask with a configured AI model.")
-        if cmd in {"/help", "/exit", "/time", "/memory"} and arg:
+        if cmd in {"/help", "/exit", "/time"} and arg:
             return self.invalid(f"Usage: {cmd}")
         if cmd == "/help":
             return Reply(HELP)
         if cmd == "/exit":
-            return Reply("Goodbye, sir.", exit=True)
+            return Reply(self.farewell(), exit=True)
         if cmd == "/time":
             return Reply(datetime.now().astimezone().isoformat(timespec="seconds"))
         if cmd == "/remember":
@@ -64,7 +85,11 @@ class Alfred:
             value = value.strip()
             if not KEY.fullmatch(key) or not value:
                 return self.invalid("Usage: /remember KEY VALUE (key: letters, digits, _ . -)")
+            was_shared = self._is_shared(key)
             self.store.remember(key, value)
+            if was_shared and not self._is_shared(key):
+                self.conversation.clear()
+                return Reply(f"Remembered: {key} (changed, so no longer shared with the AI model)")
             return Reply(f"Remembered: {key}")
         if cmd in {"/recall", "/forget"}:
             if not KEY.fullmatch(arg):
@@ -72,10 +97,11 @@ class Alfred:
             if cmd == "/recall":
                 value = self.store.recall(arg)
                 return Reply(value if value is not None else "No such memory.")
+            if self._is_shared(arg):
+                self.conversation.clear()
             return Reply("Memory removed." if self.store.forget(arg) else "No such memory.")
         if cmd == "/memory":
-            rows = self.store.memories()
-            return Reply("\n".join(f"{r['key']}: {r['value']}" for r in rows) or "No saved memories.")
+            return self._memory(arg)
         if cmd == "/task":
             action, _, value = arg.partition(" ")
             value = value.strip()
@@ -95,8 +121,100 @@ class Alfred:
                 return self.invalid("Usage: /ask QUESTION")
             if self.model is None:
                 return self.invalid("AI model disabled. See README for opt-in configuration.")
+            turns = int(self.settings.get("turns"))
+            history = self.conversation.messages(turns) if self.conversation.enabled else []
             try:
-                return Reply(self.model.ask(arg))
+                answer = self.model.ask(
+                    arg, system=system_prompt(self.settings, self.store), history=history
+                )
             except ModelError as exc:
                 return self.invalid(str(exc))
+            self.conversation.add(arg, answer, turns)
+            return Reply(answer)
+        if cmd == "/plan":
+            return self._plan(arg)
+        if cmd == "/context":
+            return self._context(arg)
+        if cmd == "/settings":
+            return self._settings(arg)
         return self.invalid("Unknown command. Type /help.")
+
+    def _is_shared(self, key: str) -> bool:
+        return any(row["key"] == key for row in self.store.shared_memories())
+
+    def _memory(self, arg: str) -> Reply:
+        if not arg:
+            shared = {row["key"] for row in self.store.shared_memories()}
+            return Reply("\n".join(
+                f"{r['key']}: {r['value']}{' [shared with AI]' if r['key'] in shared else ''}"
+                for r in self.store.memories()
+            ) or "No saved memories.")
+        action, _, key = arg.partition(" ")
+        key = key.strip()
+        if action not in {"share", "unshare"} or not KEY.fullmatch(key):
+            return self.invalid("Usage: /memory | /memory share KEY | /memory unshare KEY")
+        if action == "share":
+            if self.store.share(key):
+                return Reply(f"Shared: {key}. It will be sent to the AI model with /ask and /plan.")
+            return Reply("No such memory.")
+        if self.store.unshare(key):
+            # Earlier answers may repeat the value, so they must not be sent again.
+            self.conversation.clear()
+            return Reply(f"No longer shared: {key}. Session history cleared.")
+        return Reply("That memory is not shared.")
+
+    def _plan(self, arg: str) -> Reply:
+        if not arg:
+            return self.invalid("Usage: /plan GOAL | /plan show | /plan save")
+        if arg in {"show", "save"}:
+            if self.plan is None:
+                return self.invalid("No plan in this session. Create one with /plan GOAL.")
+            if arg == "show":
+                return Reply(self.plan.render())
+            ids = self.store.add_tasks([step.title for step in self.plan.steps])
+            self.plan = None  # A second save would duplicate the tasks.
+            return Reply("Plan saved as tasks: " + ", ".join(f"#{task_id}" for task_id in ids))
+        if self.model is None:
+            return self.invalid("AI model disabled. See README for opt-in configuration.")
+        try:
+            self.plan = parse_plan(
+                self.model.ask(arg, system=system_prompt(self.settings, self.store, INSTRUCTIONS))
+            )
+        except ModelError as exc:
+            return self.invalid(str(exc))
+        return Reply(self.plan.render() + "\nNothing is saved yet. In this session, /plan save adds the steps as tasks.")
+
+    def _context(self, arg: str) -> Reply:
+        if not arg:
+            shared = ", ".join(row["key"] for row in self.store.shared_memories()) or "none"
+            state = "on" if self.conversation.enabled else "off"
+            return Reply(
+                f"Session history: {state} ({len(self.conversation)} turns held, never saved to disk)\n"
+                f"Shared memories: {shared}"
+            )
+        if arg == "on":
+            self.conversation.enabled = True
+            return Reply("Session history on. Recent /ask questions and answers will be sent with the next /ask.")
+        if arg == "off":
+            self.conversation.enabled = False
+            self.conversation.clear()
+            return Reply("Session history off and cleared.")
+        if arg == "clear":
+            self.conversation.clear()
+            return Reply("Session history cleared.")
+        return self.invalid("Usage: /context | /context on | /context off | /context clear")
+
+    def _settings(self, arg: str) -> Reply:
+        if not arg:
+            return Reply("\n".join(f"{name}: {self.settings.get(name)}" for name in DEFAULTS))
+        name, _, value = arg.partition(" ")
+        value = value.strip()
+        if name not in DEFAULTS or not value:
+            return self.invalid("Usage: /settings | /settings NAME VALUE (names: " + ", ".join(DEFAULTS) + ")")
+        if value == "default":
+            self.settings.reset(name)
+            return Reply(f"{name}: {self.settings.get(name)}")
+        try:
+            return Reply(f"{name}: {self.settings.set(name, value)}")
+        except ValueError as exc:
+            return self.invalid(f"Not changed: {exc}.")

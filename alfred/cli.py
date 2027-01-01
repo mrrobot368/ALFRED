@@ -26,7 +26,7 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="alfred", description="Local-first personal assistant")
     parser.add_argument("--version", action="version", version=__version__)
     parser.add_argument("--db", type=Path, default=Path(os.getenv("ALFRED_DB", str(Path.home() / ".alfred" / "alfred.sqlite3"))))
-    parser.add_argument("--enable-llm", action="store_true", help="Allow /ask to send prompts to a configured model")
+    parser.add_argument("--enable-llm", action="store_true", help="Allow /ask and /plan to send prompts to a configured model")
     parser.add_argument("--command", "-c", help="Execute one explicit command and exit")
     args = parser.parse_args(argv)
     try:
@@ -41,13 +41,13 @@ def main(argv=None) -> int:
             reply = assistant.handle(args.command)
             print(safe_terminal(reply.text), file=sys.stderr if reply.error else sys.stdout)
             return 2 if reply.error else 0
-        print(f"ALFRED v{__version__} | {'AI enabled for /ask' if model else 'Offline'}")
-        print("Hello sir, how can I help you? Type /help.")
+        print(f"ALFRED v{__version__} | {'AI enabled for /ask and /plan' if model else 'Offline'}")
+        print(safe_terminal(assistant.greeting()) + " Type /help.")
         while True:
             try:
                 text = input("You > ")
             except (EOFError, KeyboardInterrupt):
-                print("\nGoodbye, sir.")
+                print("\n" + safe_terminal(assistant.farewell()))
                 return 0
             reply = assistant.handle(text)
             print("ALFRED > " + safe_terminal(reply.text))

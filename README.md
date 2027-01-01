@@ -4,7 +4,7 @@
 
 An open-source, local-first personal AI assistant inspired by the idea of an intelligent digital butler. The long-term goal is to build a modular system for reasoning, voice, contextual memory, task execution and secure automation.
 
-**Version 0.1.0 — foundation MVP**
+**Version 0.2.0 — reasoning and user context**
 
 This version is a working text-based assistant, not a fully autonomous AI. It supports offline commands and optional text-only AI reasoning through a compatible model endpoint. No API key or network connection is needed for offline mode.
 
@@ -14,7 +14,11 @@ This version is a working text-based assistant, not a fully autonomous AI. It su
 - Explicit, persistent memory stored locally in SQLite.
 - Task creation, listing and completion.
 - Local time and a personal greeting.
-- Optional AI-generated answers and plans, with no model-controlled tools.
+- Optional AI-generated answers, with no model-controlled tools.
+- Structured plans that you can save as tasks.
+- Your choice of title, tone and history length.
+- Per-memory permission: the model sees only the memories you share.
+- Optional follow-up questions, kept for the session only.
 - Automated unit tests and a GitHub Actions workflow.
 
 ## Get started
@@ -51,14 +55,31 @@ ALFRED > #1 [ ] Design the next module
 | `/help` | Show available commands |
 | `/remember KEY VALUE` | Save or update a memory |
 | `/recall KEY` | Recall a memory |
-| `/memory` | List memories |
+| `/memory` | List memories and show which are shared |
+| `/memory share KEY` | Let the AI model see one memory |
+| `/memory unshare KEY` | Stop sharing a memory |
 | `/forget KEY` | Remove a memory |
 | `/task add TITLE` | Add a task |
 | `/task list` | List tasks |
 | `/task done ID` | Complete a task |
 | `/time` | Show local date and time |
 | `/ask QUESTION` | Ask an explicitly enabled model |
+| `/plan GOAL` | Ask the model for a step-by-step plan |
+| `/plan show` | Show the last plan in this session |
+| `/plan save` | Save the last plan's steps as tasks |
+| `/context` | Show what the model can see |
+| `/context on`, `off` or `clear` | Control follow-up history for this session |
+| `/settings` | List settings |
+| `/settings NAME VALUE` | Change a setting; the value `default` resets it |
 | `/exit` | End the session |
+
+### Settings
+
+| Name | Values | Default |
+| --- | --- | --- |
+| `title` | How ALFRED addresses you, up to 32 letters; `none` for no title | `sir` |
+| `tone` | `concise`, `friendly`, `formal` or `detailed` (AI answers) | `concise` |
+| `turns` | How many recent questions follow-ups include, 1 to 20 | `6` |
 
 Use a one-shot command from a script:
 
@@ -87,7 +108,17 @@ python -m alfred --enable-llm
 
 For a trusted local server, the endpoint may use HTTP on loopback, for example `http://127.0.0.1:8080/v1/chat/completions`. Start and configure that server separately. On PowerShell, use `$env:ALFRED_MODEL = "your-model-name"` and equivalent environment assignments; obtain keys securely rather than placing them in source.
 
-Only `/ask` invokes the configured model. Its prompt is sent to the selected endpoint, so do not include private data unless you accept the provider's data policies. Saved memory and tasks are not automatically attached to the request. Remote services may charge separately. The adapter's request/response behavior is covered by mocked tests; real provider compatibility has not yet been validated.
+Local models can be slow. Set `ALFRED_TIMEOUT` to wait longer than the default 30 seconds, up to 600.
+
+### What is sent to the model
+
+Only `/ask` and `/plan` contact the configured model. Do not include or share private data unless you accept the provider's data policies. Each request contains:
+
+- your question or goal, and ALFRED's instructions with your title and tone;
+- memories you shared with `/memory share KEY`. Changing or forgetting a memory ends its sharing;
+- for `/ask` only, recent questions and answers if you turned on `/context on`. This history is held in RAM, is never written to disk, and is cleared when you turn it off, exit, or stop sharing a memory.
+
+Tasks and unshared memories are never attached. Plans are only text until you type `/plan save`, which must be in the same session. Remote services may charge separately. The automated tests mock the model. Version 0.2 was also run by hand against a local Qwen2.5 3B model served by `llama-cpp-python`; hosted providers have not yet been validated. Small models can give wrong answers, so check important facts.
 
 ## Project structure
 
@@ -96,7 +127,10 @@ alfred/
   __main__.py    Module entry point
   cli.py         Text interface
   core.py        Command routing and policy
-  storage.py     SQLite memory and tasks
+  settings.py    Persona settings and validation
+  context.py     What the model may see
+  planning.py    Structured plan parsing
+  storage.py     SQLite memory, tasks and settings
   models.py      Optional text-only model adapter
 tests/           Automated unit tests
 docs/            Architecture and roadmap
