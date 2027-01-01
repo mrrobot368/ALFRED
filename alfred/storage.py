@@ -3,6 +3,11 @@
 from pathlib import Path
 import os
 import sqlite3
+from datetime import datetime, timezone
+
+AUDIT_LIMIT = 500
+AUDIT_EVENTS = frozenset({"model_ask", "model_plan", "online_lookup", "delete"})
+AUDIT_OUTCOMES = frozenset({"success", "failed", "blocked", "cancelled"})
 
 
 class Store:
@@ -29,6 +34,10 @@ class Store:
             );
             CREATE TABLE IF NOT EXISTS settings (
                 name TEXT PRIMARY KEY, value TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS audit_log (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, occurred_at TEXT NOT NULL,
+                event TEXT NOT NULL, outcome TEXT NOT NULL
             );
             -- Permission to share covers one exact value, so changing a memory
             -- revokes it. A separate table keeps v0.1 able to use this file.
@@ -137,3 +146,26 @@ class Store:
     def complete_task(self, task_id: int) -> bool:
         with self.db:
             return self.db.execute("UPDATE tasks SET done=1 WHERE id=?", (task_id,)).rowcount > 0
+
+    def audit(self, event: str, outcome: str):
+        """Bounded metadata only: never a prompt, response, key, URL or value."""
+        if event not in AUDIT_EVENTS or outcome not in AUDIT_OUTCOMES:
+            raise ValueError("Unknown audit event or outcome.")
+        with self.db:
+            self.db.execute(
+                "INSERT INTO audit_log(occurred_at, event, outcome) VALUES (?, ?, ?)",
+                (datetime.now(timezone.utc).isoformat(timespec="seconds"), event, outcome),
+            )
+            self.db.execute(
+                "DELETE FROM audit_log WHERE id NOT IN "
+                "(SELECT id FROM audit_log ORDER BY id DESC LIMIT ?)", (AUDIT_LIMIT,)
+            )
+
+    def audit_entries(self):
+        return list(self.db.execute(
+            "SELECT occurred_at, event, outcome FROM audit_log ORDER BY id DESC LIMIT 20"
+        ))
+
+    def clear_audit(self):
+        with self.db:
+            self.db.execute("DELETE FROM audit_log")
