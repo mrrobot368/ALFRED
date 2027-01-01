@@ -19,6 +19,10 @@ flowchart TD
     L -->|Text only| C
     L -->|Plan text| V[Plan validator]
     V --> C
+    C --> A{Permission rules}
+    A -->|Lookup allowed| W[Weather and recipe skills]
+    A -->|Delete: after user types yes| S
+    W --> C
     C --> CLI
 ```
 
@@ -29,6 +33,9 @@ flowchart TD
 - Storage records only memories, tasks, settings and sharing permissions requested by the user. Model output is never written to storage or used as a command automatically. `/plan save` stores a validated plan's step titles as tasks when the user types it.
 - Model integration is disabled by default. Each request holds the explicit prompt, the system instructions with the user's persona settings, and memories the user has shared. `/ask` adds session history only when the user turns it on. HTTPS is required except for loopback; redirects are rejected.
 - Sharing permission covers one exact value: changing or forgetting a memory revokes it. Revoking also clears session history, because earlier answers may repeat the value.
+- `permissions.py` decides which actions need approval. Anything not explicitly allowed needs it, so a new action type is safe by default. A new skill must pass its actions through `Alfred._request`.
+- An approval covers one action and only the next user input. Model output is never read as an answer.
+- Weather and recipe lookups use fixed HTTPS hosts with a timeout and size limit, and reject redirects. Replies are untrusted text.
 - Session history lives in RAM, is limited by turns and size, and is never written to disk.
 - Plan replies are untrusted. They are parsed as JSON with strict types, step counts and lengths, and rejected if they do not fit.
 - The v0.2 tables are additions, so a v0.1 database opens without conversion and v0.1 can still open it.

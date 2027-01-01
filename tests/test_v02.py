@@ -68,7 +68,7 @@ class SettingsTests(Base):
                      "/settings title " + "a" * 33]:
             with self.subTest(text=text):
                 self.assertTrue(self.say(text).error)
-        self.assertEqual(self.say("/settings").text, "title: sir\ntone: concise\nturns: 6")
+        self.assertEqual(self.say("/settings").text, "title: sir\ntone: concise\nturns: 6\ncity: none\nunits: metric")
 
     def test_invalid_stored_value_uses_default(self):
         self.store.save_setting("turns", "broken")
@@ -99,6 +99,7 @@ class MemoryPermissionTests(Base):
         self.assertNotIn("Rome", self.sent()[0])
         self.say("/memory share city")
         self.say("/forget city")
+        self.say("yes")
         self.say("/remember city Rome")
         self.assertNotIn("Rome", self.sent()[0])
 
@@ -110,6 +111,8 @@ class MemoryPermissionTests(Base):
                 self.say("/context on")
                 self.sent()
                 self.say(command)
+                if self.alfred.pending:
+                    self.say("yes")
                 self.assertEqual(list(self.sent()[1]), [])
 
     def test_invalid_requests(self):

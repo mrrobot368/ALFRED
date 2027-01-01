@@ -37,6 +37,7 @@ class AssistantTests(unittest.TestCase):
         self.alfred.handle("/remember topic security")
         self.assertIn("security", self.alfred.handle("/memory").text)
         self.alfred.handle("/forget topic")
+        self.alfred.handle("yes")
         self.assertEqual(self.alfred.handle("/recall topic").text, "No such memory.")
 
     def test_tasks(self):

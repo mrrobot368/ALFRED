@@ -16,17 +16,28 @@
 - [x] User-controlled conversation context and memory permissions
 - [x] Structured planning, with testable model responses
 
-## v0.3 — Voice and interface (planned)
+## v0.3 — Permissions and first skills (implemented)
+
+- [x] Ask before spending, sending or deleting, with safe defaults for new actions
+- [x] Weather
+- [x] Recipes
+
+## v0.4 — Personal skills (planned)
+
+- [ ] Gym and martial arts trainer
+- [ ] News chosen from the user's interests
+- [ ] Monitoring of the user's own network
+
+## v0.5 — Voice and interface (planned)
 
 - [ ] Speech-to-text and text-to-speech
 - [ ] Push-to-talk before wake-word support
 - [ ] Original desktop or web dashboard
 - [ ] Accessibility and privacy controls
 
-## v0.4 — Approved automation (planned)
+## v0.6 — Approved automation (planned)
 
 - [ ] Typed tool registry with least-privilege permissions
-- [ ] Explicit confirmation for actions that have external effects
 - [ ] Task scheduling and notifications, with pause and cancel
 - [ ] Auditable actions and failure recovery
 - [ ] Carefully scoped calendar, email and device integrations

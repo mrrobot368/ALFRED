@@ -4,9 +4,9 @@
 
 An open-source, local-first personal AI assistant inspired by the idea of an intelligent digital butler. The long-term goal is to build a modular system for reasoning, voice, contextual memory, task execution and secure automation.
 
-**Version 0.2.0 — reasoning and user context**
+**Version 0.3.0 — permissions and first skills**
 
-This version is a working text-based assistant, not a fully autonomous AI. It supports offline commands and optional text-only AI reasoning through a compatible model endpoint. No API key or network connection is needed for offline mode.
+This version is a working text-based assistant, not a fully autonomous AI. It supports offline commands and optional text-only AI reasoning through a compatible model endpoint. No API key is needed. Only `/weather`, `/recipe`, `/ask` and `/plan` use the network.
 
 ## What works today
 
@@ -16,6 +16,8 @@ This version is a working text-based assistant, not a fully autonomous AI. It su
 - Local time and a personal greeting.
 - Optional AI-generated answers, with no model-controlled tools.
 - Structured plans that you can save as tasks.
+- Permission rules: ALFRED asks before it deletes, and before any future spending or sending.
+- Weather and recipes from free online services.
 - Your choice of title, tone and history length.
 - Per-memory permission: the model sees only the memories you share.
 - Optional follow-up questions, kept for the session only.
@@ -58,11 +60,15 @@ ALFRED > #1 [ ] Design the next module
 | `/memory` | List memories and show which are shared |
 | `/memory share KEY` | Let the AI model see one memory |
 | `/memory unshare KEY` | Stop sharing a memory |
-| `/forget KEY` | Remove a memory |
+| `/forget KEY` | Remove a memory, after you type `yes` |
 | `/task add TITLE` | Add a task |
 | `/task list` | List tasks |
 | `/task done ID` | Complete a task |
 | `/time` | Show local date and time |
+| `/weather [CITY]` | Weather now and for 3 days; `Paris, Texas` narrows the place |
+| `/recipe NAME` | Find a recipe by dish or main ingredient |
+| `/recipe random` | Show a random recipe |
+| `/permissions` | Show what ALFRED must ask you about |
 | `/ask QUESTION` | Ask an explicitly enabled model |
 | `/plan GOAL` | Ask the model for a step-by-step plan |
 | `/plan show` | Show the last plan in this session |
@@ -80,6 +86,18 @@ ALFRED > #1 [ ] Design the next module
 | `title` | How ALFRED addresses you, up to 32 letters; `none` for no title | `sir` |
 | `tone` | `concise`, `friendly`, `formal` or `detailed` (AI answers) | `concise` |
 | `turns` | How many recent questions follow-ups include, 1 to 20 | `6` |
+| `city` | City for `/weather` without a name; `none` for no city | `none` |
+| `units` | `metric` or `imperial` | `metric` |
+
+### Permissions
+
+ALFRED must ask before it spends money, sends a message or deletes anything. Looking up weather or recipes, and writing text without sending it, need no approval. Spending and sending do not exist yet; the rules are there for future skills. They are fixed in the code and cannot be turned off in the settings.
+
+An approval covers one action. Type `yes` straight after the question; any other input cancels. In a one-shot command, add `--yes` to approve, for example `python -m alfred -c "/forget project" --yes`.
+
+### Online services
+
+`/weather` sends the city to [Open-Meteo](https://open-meteo.com/) and `/recipe` sends your search to [TheMealDB](https://www.themealdb.com/). As with any website, they can see your IP address. Nothing else is sent. Both are free without an account for personal, non-commercial use; check their terms before using ALFRED commercially or in an app store. TheMealDB is used with its public test key.
 
 Use a one-shot command from a script:
 
@@ -87,7 +105,7 @@ Use a one-shot command from a script:
 python -m alfred --command "/task list"
 ```
 
-Exit codes: 0 for success, 1 for initialization/storage errors, 2 for invalid one-shot commands or failed model requests.
+Exit codes: 0 for success, 1 for initialization/storage errors, 2 for invalid or unapproved one-shot commands and failed online requests.
 
 By default, data stays in `~/.alfred/alfred.sqlite3`. Use `--db PATH` or set `ALFRED_DB` to choose another location. The database is not encrypted; do not save secrets. It is never uploaded by ALFRED. Only store data on a trusted device.
 
@@ -118,7 +136,7 @@ Only `/ask` and `/plan` contact the configured model. Do not include or share pr
 - memories you shared with `/memory share KEY`. Changing or forgetting a memory ends its sharing;
 - for `/ask` only, recent questions and answers if you turned on `/context on`. This history is held in RAM, is never written to disk, and is cleared when you turn it off, exit, or stop sharing a memory.
 
-Tasks and unshared memories are never attached. Plans are only text until you type `/plan save`, which must be in the same session. Remote services may charge separately. The automated tests mock the model. Version 0.2 was also run by hand against a local Qwen2.5 3B model served by `llama-cpp-python`; hosted providers have not yet been validated. Small models can give wrong answers, so check important facts.
+Tasks and unshared memories are never attached. Plans are only text until you type `/plan save`, which must be in the same session. Remote services may charge separately. The automated tests mock the model. Version 0.2 was also run by hand against a local Qwen2.5 3B model served by `llama-cpp-python`; hosted providers have not yet been validated. Weather and recipes were checked against the live services for version 0.3. Small models can give wrong answers, so check important facts.
 
 ## Project structure
 
@@ -127,6 +145,10 @@ alfred/
   __main__.py    Module entry point
   cli.py         Text interface
   core.py        Command routing and policy
+  permissions.py What needs the user's approval
+  web.py         Bounded online lookups
+  weather.py     Weather skill
+  recipes.py     Recipe skill
   settings.py    Persona settings and validation
   context.py     What the model may see
   planning.py    Structured plan parsing

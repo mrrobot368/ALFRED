@@ -1,14 +1,18 @@
 """Explicit command routing; model output is never executed as a command."""
 
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, replace
 from datetime import datetime
 import re
 
+from . import permissions, recipes, weather
 from .context import Conversation, system_prompt
 from .models import Model, ModelError
+from .permissions import Action, Request
 from .planning import INSTRUCTIONS, Plan, parse_plan
 from .settings import DEFAULTS, Settings
 from .storage import Store
+from .web import LookupFailed
 
 HELP = """Commands:
   /help                   Show commands
@@ -17,18 +21,22 @@ HELP = """Commands:
   /memory                 List saved memories
   /memory share KEY       Let the AI model see one memory
   /memory unshare KEY     Stop sharing a memory
-  /forget KEY             Remove a memory
+  /forget KEY             Remove a memory (asks first)
   /task add TITLE         Add a task
   /task list              List tasks
   /task done ID           Mark a task complete
   /time                   Show local date and time
+  /weather [CITY]         Weather now and for 3 days (online)
+  /recipe NAME            Find a recipe by dish or ingredient (online)
+  /recipe random          Show a random recipe (online)
   /ask QUESTION           Ask an explicitly enabled AI model
   /plan GOAL              Ask the model for a step-by-step plan
   /plan show | save       Show the last plan, or save its steps as tasks
   /context                Show what the model can see
   /context on|off|clear   Follow-up questions for this session only
-  /settings               List settings (title, tone, turns)
+  /settings               List settings (title, tone, turns, city, units)
   /settings NAME VALUE    Change a setting (VALUE "default" resets it)
+  /permissions            Show what ALFRED must ask you about
   /exit                   End the session"""
 
 KEY = re.compile(r"[a-zA-Z0-9_.-]{1,64}")
@@ -48,6 +56,7 @@ class Alfred:
         self.settings = Settings(store)
         self.conversation = Conversation()
         self.plan: Plan | None = None
+        self.pending: Request | None = None
 
     def greeting(self) -> str:
         return f"Hello{self.settings.address()}, how can I help you?"
@@ -60,8 +69,27 @@ class Alfred:
     def invalid(message):
         return Reply(message, error=True)
 
+    def _request(self, action: Action, question: str, run: Callable[[], str]) -> Reply:
+        """Run an allowed action now, or hold it until the user's next input is yes."""
+        if not permissions.needs_approval(action):
+            return Reply(run())
+        self.pending = Request(action, question, run)
+        return Reply(f"{question} Type yes to approve. Anything else cancels.")
+
     def handle(self, text: str) -> Reply:
         text = text.strip()
+        # An approval covers one action and only the very next input.
+        pending, self.pending = self.pending, None
+        if pending is None:
+            return self._route(text)
+        if text.casefold() in {"yes", "y"}:
+            return Reply(pending.run())
+        if not text.startswith("/"):
+            return Reply("Cancelled. Nothing was done.")
+        reply = self._route(text)
+        return replace(reply, text=f"Cancelled the earlier request. {reply.text}")
+
+    def _route(self, text: str) -> Reply:
         if len(text) > 8_000:
             return self.invalid("Input is too long (maximum 8,000 characters).")
         if not text:
@@ -72,7 +100,7 @@ class Alfred:
         cmd, arg = cmd.lower(), arg.strip()
         if not cmd.startswith("/"):
             return Reply("I am in command mode. Type /help, or use /ask with a configured AI model.")
-        if cmd in {"/help", "/exit", "/time"} and arg:
+        if cmd in {"/help", "/exit", "/time", "/permissions"} and arg:
             return self.invalid(f"Usage: {cmd}")
         if cmd == "/help":
             return Reply(HELP)
@@ -97,9 +125,9 @@ class Alfred:
             if cmd == "/recall":
                 value = self.store.recall(arg)
                 return Reply(value if value is not None else "No such memory.")
-            if self._is_shared(arg):
-                self.conversation.clear()
-            return Reply("Memory removed." if self.store.forget(arg) else "No such memory.")
+            if self.store.recall(arg) is None:
+                return Reply("No such memory.")
+            return self._request(Action.DELETE, f"Delete the memory {arg}?", lambda: self._forget(arg))
         if cmd == "/memory":
             return self._memory(arg)
         if cmd == "/task":
@@ -116,6 +144,17 @@ class Alfred:
             if action == "done" and value.isascii() and value.isdigit() and 0 < len(value) <= 18:
                 return Reply("Task completed." if self.store.complete_task(int(value)) else "No such task.")
             return self.invalid("Usage: /task add TITLE | /task list | /task done ID")
+        if cmd == "/permissions":
+            return Reply(permissions.describe())
+        if cmd == "/weather":
+            city = arg or self.settings.get("city")
+            if city == "none":
+                return self.invalid("Usage: /weather CITY (or save one with /settings city CITY)")
+            return self._lookup(lambda: weather.report(city, self.settings.get("units")))
+        if cmd == "/recipe":
+            if not arg:
+                return self.invalid("Usage: /recipe NAME | /recipe random")
+            return self._lookup(lambda: recipes.find(arg))
         if cmd == "/ask":
             if not arg:
                 return self.invalid("Usage: /ask QUESTION")
@@ -138,6 +177,17 @@ class Alfred:
         if cmd == "/settings":
             return self._settings(arg)
         return self.invalid("Unknown command. Type /help.")
+
+    def _lookup(self, run: Callable[[], str]) -> Reply:
+        try:
+            return self._request(Action.LOOKUP, "Look this up online?", run)
+        except LookupFailed as exc:
+            return self.invalid(str(exc))
+
+    def _forget(self, key: str) -> str:
+        if self._is_shared(key):
+            self.conversation.clear()
+        return "Memory removed." if self.store.forget(key) else "No such memory."
 
     def _is_shared(self, key: str) -> bool:
         return any(row["key"] == key for row in self.store.shared_memories())

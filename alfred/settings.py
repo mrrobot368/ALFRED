@@ -9,7 +9,7 @@ TONES = {
     "detailed": "Explain your reasoning and give useful detail.",
 }
 MAX_TURNS = 20
-DEFAULTS = {"title": "sir", "tone": "concise", "turns": "6"}
+DEFAULTS = {"title": "sir", "tone": "concise", "turns": "6", "city": "none", "units": "metric"}
 
 
 def _title(value: str) -> str:
@@ -33,7 +33,21 @@ def _turns(value: str) -> str:
     return str(int(value))
 
 
-VALIDATORS = {"title": _title, "tone": _tone, "turns": _turns}
+def _city(value: str) -> str:
+    value = " ".join(value.split())
+    if not 0 < len(value) <= 100 or not value.isprintable():
+        raise ValueError("city must be 1-100 characters (use none for no city)")
+    return "none" if value.casefold() == "none" else value
+
+
+def _units(value: str) -> str:
+    value = value.lower()
+    if value not in {"metric", "imperial"}:
+        raise ValueError("units must be metric or imperial")
+    return value
+
+
+VALIDATORS = {"title": _title, "tone": _tone, "turns": _turns, "city": _city, "units": _units}
 
 
 class Settings:

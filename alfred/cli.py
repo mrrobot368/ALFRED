@@ -28,7 +28,10 @@ def main(argv=None) -> int:
     parser.add_argument("--db", type=Path, default=Path(os.getenv("ALFRED_DB", str(Path.home() / ".alfred" / "alfred.sqlite3"))))
     parser.add_argument("--enable-llm", action="store_true", help="Allow /ask and /plan to send prompts to a configured model")
     parser.add_argument("--command", "-c", help="Execute one explicit command and exit")
+    parser.add_argument("--yes", action="store_true", help="Approve the --command action, such as a deletion")
     args = parser.parse_args(argv)
+    if args.yes and args.command is None:
+        parser.error("--yes needs --command")
     try:
         model = ChatModel.from_env() if args.enable_llm else None
         store = Store(args.db)
@@ -39,6 +42,12 @@ def main(argv=None) -> int:
         assistant = Alfred(store, model)
         if args.command is not None:
             reply = assistant.handle(args.command)
+            if assistant.pending:
+                if not args.yes:
+                    print(safe_terminal(f"{assistant.pending.question} Nothing was done. Add --yes to approve."),
+                          file=sys.stderr)
+                    return 2
+                reply = assistant.handle("yes")
             print(safe_terminal(reply.text), file=sys.stderr if reply.error else sys.stdout)
             return 2 if reply.error else 0
         print(f"ALFRED v{__version__} | {'AI enabled for /ask and /plan' if model else 'Offline'}")
